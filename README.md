@@ -198,9 +198,10 @@ D0/GPIO2 is another strapping pin and is deliberately unused. See
    **USB CDC On Boot → Enabled**. Select its USB port and upload.
 5. If it will not upload, hold **BOOT**, press and release **RESET**, then
    release BOOT. Select the USB port again if it changed, and retry.
-6. Open Serial Monitor at **460800**. Expect `F,` lines with 70 numbers,
-   `I,` lines with six IMU values, and `#` status messages. If the IMU is absent,
-   tactile scanning still runs. Reset after opening the monitor to see startup
+6. Open Serial Monitor at **460800**. Per scan, expect a `T,` timestamp line,
+   an `F,` line with 70 numbers, then ten `T,` + `I,` pairs (six IMU values each),
+   plus `#` status messages (see [Serial format](#serial-format)). If the IMU is
+   absent, tactile scanning still runs. Reset after opening the monitor to see startup
    messages if needed, then **close Serial Monitor** before running Python.
 
 The board selection and USB setup are described in
@@ -253,11 +254,41 @@ force or physical pressure.
 6. If the map is mirrored or upside down, change `B0_ON_RIGHT` or `A0_AT_TOP`
    in `heatmap.py` to match the physical lead orientation.
 
-The scan format is unchanged: `F,` followed by 70 row-major readings, then
-optional `I,ax,ay,az,gx,gy,gz` in m/s² and rad/s. This migration preserves the
-existing passive-matrix scan method; it does not correct matrix ghosting when
-multiple points conduct at once. Final noise, settling time, resistor tuning,
-and IMU behavior need verification on the assembled grip.
+This migration preserves the existing passive-matrix scan method; it does not
+correct matrix ghosting when multiple points conduct at once. Final noise,
+settling time, resistor tuning, and IMU behavior need verification on the
+assembled grip.
+
+## Serial format
+
+One text line per item over USB serial (460800 baud). For every scan the firmware sends:
+
+```text
+T,<start_us>,<end_us>            capture time of the NEXT line (micros() since boot)
+F,<70 raw readings>              0-4095, row-major: A0B0, A0B1 ... A0B6, A1B0 ... A9B6
+T,<start_us>,<end_us>            } ten times: one IMU sample read after each row,
+I,ax,ay,az,gx,gy,gz              }   accel m/s^2 (±16 g), gyro rad/s (±2000 dps)
+```
+
+- `F` and `I` lines have exactly the same format as before, so `heatmap.py`
+  works unchanged: it skips lines it doesn't recognise (`T`) and keeps the
+  latest `I` sample.
+- For an `F` line, `start_us`/`end_us` are the start and end of the scan. Rows
+  are evenly spaced in time, so row *a* was read at about
+  `start + (a + 0.5) / 10 × (end − start)`. For an `I` line they bracket the
+  I²C read.
+- `micros()` wraps every ~71.6 minutes; readers must unwrap it
+  (`swing_dashboard.py` does).
+- Status lines start with `#`. At boot the firmware sends
+  `#CFG,rows=10,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=10,ts=us`.
+- The IMU runs at 833 Hz (accel and gyro). The firmware scans continuously
+  (the old `delay(10)` is gone). The LSM6DSOX's true full scale is about
+  156.9 m/s² (16 g) and 40.0 rad/s (2294 °/s). A full-speed swing can still
+  reach that near impact; the dashboard flags clipped samples.
+
+Changes from the original firmware (commit `5f6f757`): IMU set to ±16 g /
+±2000 dps / 833 Hz (library defaults were ±4 g / 104 Hz); IMU read after every
+row instead of once per frame; `delay(10)` removed; `T` timestamp lines added.
 
 ## Validation performed
 
@@ -267,8 +298,95 @@ A pseudo-terminal stream verified the 70-cell order, IMU parsing, and malformed
 frame handling. The demo heatmap also rendered successfully.
 
 The GPIO, mux scan, ADC, USB serial, and I²C setup compiled against the installed
-XIAO ESP32C3 core 3.3.12 in a temporary copy with IMU calls removed. **The complete
-firmware build remains unverified**: Adafruit LSM6DS, BusIO, and Unified Sensor
-are missing locally, and library downloads were unavailable. Install those
-libraries and Verify the complete sketch before uploading. No physical hardware
-was tested or flashed during this migration.
+XIAO ESP32C3 core 3.3.12 in a temporary copy with IMU calls removed. No physical
+hardware was tested or flashed during this migration. (Update: the complete sketch,
+including the Adafruit LSM6DS calls and the timestamp changes above, compiles with
+core 3.3.12 and the Adafruit LSM6DS / BusIO / Unified Sensor libraries.)
+
+## Swing dashboard
+
+`swing_dashboard.py` is a browser dashboard (Dash + Plotly) that records and
+replays swings: a stick-figure golfer driven by the IMU's timing, the tapered
+pressure map, a sweet-spot gauge, and a pressure timeline. Settings live in
+`dashboard_config.json` (keys starting with `_` are notes).
+
+```sh
+python -m pip install -r requirements.txt
+python swing_dashboard.py                    # live from the grip; opens http://127.0.0.1:8050
+python swing_dashboard.py --port /dev/cu.usbmodemXXXX
+python swing_dashboard.py --replay           # no hardware: a synthetic golfer swings every ~10 s
+python swing_dashboard.py --replay swings/FILE.json   # stream a saved swing through detection
+python swing_dashboard.py --measure          # report the real frame / IMU rate and exit
+python swing_dashboard.py --generate 4       # headless: 4 synthetic swings, checked against truth
+python swing_dashboard.py --verify swings/*.json      # headless: re-detect saved swings, compare
+```
+
+Close the Arduino Serial Monitor (and `heatmap.py`) first: only one program can
+own the port. Live swings are saved in `swings/`; demo and replay swings go to
+`swings_demo/` so they never mix with real data. Deleted swings are moved to
+`<folder>/deleted/`, not erased.
+
+**Calibrate** (sidebar) runs the team procedure per player:
+1. 3 s hands-off baseline.
+2. 5 s max comfortable squeeze.
+3. 3 s address hold: address pressure plus the IMU's rest reference (gravity, gyro offset, noise).
+4. Three warm-up swings at ~60% speed, which tune the swing-detection thresholds.
+
+The profile is saved under `players` in the config with a timestamp, and becomes
+`active_player`. All pressures are then shown as **% of that player's range**:
+0% = baseline, 100% = max squeeze, per node and in total. Lead and trail are each
+% of that hand's own max. Until a player is calibrated, the dashboard falls back
+to heatmap.py's scale (100% = ADC 4095) and says "uncalibrated".
+
+**Lead / trail:** rows from the butt end up to `hands.split_row` (A0–A4) are the
+lead hand, the rest are the trail hand. The lead hand is the top hand for
+left-handed golfers too. `handedness` only changes the hand labels and mirrors
+the golfer; swing detection works in either direction.
+
+**Detection** (from the IMU, same code live and in replay):
+- *Address* is |gyro| below `still_gyro_rads`.
+- *Takeaway* is where motion starts after the last still moment.
+- *Top* is where rotation about the swing's main axis (found with SVD) reverses.
+- *Impact* is the sharpest acceleration jolt near the gyro peak, or near the
+  clipped stretch if the gyro clipped. If there's no jolt, it falls back to the
+  gyro peak or the centre of the clipped stretch. A pressure spike is recorded as
+  a supporting cue.
+- *Follow-through* runs from impact until the grip is still again.
+
+Each swing keeps 2.0 s before and 1.0 s after impact (`capture` in the config).
+
+**Sweet-spot bands** in `dashboard_config.json` are **placeholders**. Each one has
+a `basis` note saying which reported pattern it follows (Mucklow / Golf Digest;
+Zhang et al. 2024, *Sci. Rep.*). Tune them with real swings.
+
+### Swing file format
+
+One JSON file per swing, `swings/<YYYYMMDDTHHMMSS>_<player>_<NNNN>.json`.
+`format` = `"smart-golf-grip-swing"`, `format_version` = 1. All times are
+**seconds relative to impact** (impact = 0). Absolute device time is
+`window.t_ref_device_us + t × 10⁶` µs.
+
+| Field | Contents |
+|---|---|
+| `swing_id`, `swing_number`, `player`, `handedness`, `recorded_at` | identity; `recorded_at` is ISO-8601 local time of impact |
+| `source` | `live`, `synthetic` or `replay` (`replay_of` = original id) |
+| `timestamps` | `device_us` (firmware `T` lines) or `host` (old firmware: PC arrival time) |
+| `sensor` | rows, cols, orientation flags, dimensions, `order` (index = a·cols + b), `split_row`, `lead_nodes` |
+| `imu_config` | ranges, data rate, clip thresholds used for the flags below |
+| `window` | `pre_impact_s`, `post_impact_s`, `t_ref_device_us` |
+| `calibration` | the full player profile used: per-node `baseline`, `max`, `span`; `total/lead/trail_max_adc`; `address` pressures; `imu_rest`; tuned `detection`; `created_at` |
+| `detection_settings`, `processing` | thresholds and noise settings in effect |
+| `pressure.t` | frame time = middle of the scan; `t_scan_start` / `t_scan_end` give per-row timing |
+| `pressure.raw` | frames × 70 raw ADC readings (unsmoothed) |
+| `pressure.norm_pct` | frames × 70: `(raw − baseline) / span × 100`, unclipped, unsmoothed |
+| `pressure.total_pct`, `lead_pct`, `trail_pct` | sum of above-baseline counts / calibrated max × 100 (no deadband or smoothing) |
+| `pressure.lead_share` | lead / (lead + trail) above-baseline counts, `null` when no pressure |
+| `imu.t`, `accel_ms2`, `gyro_rads` | samples × 3, chip axes, as sent by the firmware |
+| `imu.accel_clipped`, `gyro_clipped` | samples × 3 of 0/1: \|value\| ≥ clip threshold |
+| `imu.progress` | swing progress used by the golfer: 0 address, 1 top, 2 impact, 3 finish |
+| `phases` | list of `{name, start, end}`: address, backswing, top, downswing, impact, follow_through |
+| `events` | `takeaway`, `top`, `finish` (null if not still within the window), `impact.method` (`accel_jolt` / `gyro_peak` / `gyro_clip_center`) and `impact.cues`, `backswing_s`, `downswing_s`, `peak_gyro_rads`, `gyro_clipped`, `swing_axis` |
+| `metrics` | `peak_*_pct`, `sweet_spot_fraction` (share of frames in band), `sweet_spot_dot`, `steadiness` (RMS / max drift from address total, score) |
+
+Metrics use the configured noise settings; the stored `raw`, `norm_pct` and
+`*_pct` arrays never do, so models can be trained on the unprocessed signal.
