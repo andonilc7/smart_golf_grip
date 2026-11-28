@@ -321,6 +321,11 @@ python swing_dashboard.py --generate 4       # headless: 4 synthetic swings, che
 python swing_dashboard.py --verify swings/*.json      # headless: re-detect saved swings, compare
 ```
 
+The dashboard needs **dash ≥ 4.5.2 and plotly ≥ 5.15** (tested with dash 4.5.2 +
+plotly 5.15.0 and 7.2.0). Anaconda often ships an older plotly; in that
+environment run `python -m pip install -U -r requirements.txt`. The dashboard
+checks the versions at startup and says what to upgrade.
+
 Close the Arduino Serial Monitor (and `heatmap.py`) first: only one program can
 own the port. Live swings are saved in `swings/`; demo and replay swings go to
 `swings_demo/` so they never mix with real data. Deleted swings are moved to

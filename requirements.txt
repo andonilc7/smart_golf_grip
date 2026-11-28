@@ -1,5 +1,5 @@
 numpy
 matplotlib
 pyserial
-dash
-plotly
+dash>=4.5.2
+plotly>=5.15

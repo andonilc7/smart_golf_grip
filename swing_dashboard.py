@@ -1687,6 +1687,28 @@ def render_wizard(app):
     return "modal", body, "Start", True, show, show if name in ("address", "warmup") else hide, hide, True
 
 
+MIN_VERSIONS = {"dash": "4.5.2", "plotly": "5.15"}    # keep in step with requirements.txt
+
+
+def check_web_versions():
+    """Fail early with a clear message on a missing or old Dash / Plotly (e.g. an older
+    Anaconda environment). plotly < 5.15 lacks legend.yref, which the chart uses."""
+    def ver(s):
+        return tuple(int(x) for x in re.findall(r"\d+", s)[:3])
+    problems = []
+    for name, need in MIN_VERSIONS.items():
+        try:
+            mod = __import__(name)
+        except ImportError:
+            problems.append(f"{name} is not installed")
+            continue
+        if ver(mod.__version__) < ver(need):
+            problems.append(f"{name} {mod.__version__} is too old (need >= {need})")
+    if problems:
+        sys.exit("Can't start the dashboard: " + "; ".join(problems) +
+                 ".\nRun:  python -m pip install -U -r requirements.txt   (in the same Python / conda env)")
+
+
 def make_dash(app):
     import dash
     from dash import ALL, Input, Output, State, ctx, dcc, html, no_update
@@ -2004,6 +2026,8 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     args = ap.parse_args()
 
+    if not (args.measure or args.generate or args.verify):
+        check_web_versions()
     cfg = load_config(args.config)
     if args.port:
         cfg["serial"]["port"] = args.port
