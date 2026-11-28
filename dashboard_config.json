@@ -71,41 +71,132 @@
     "_note": "Each timed step ignores its first settle_s seconds (hands coming off / squeezing up). min_node_span_adc stops nodes that barely responded during the max squeeze from amplifying noise into large percentages."
   },
   "sweet_spot": {
-    "_status": "ALL BANDS ARE PLACEHOLDERS, not research data. Values are % of the player's calibrated range (0 = hands-off baseline, 100 = max comfortable squeeze); lead and trail are each % of that hand's own calibrated max. The 'basis' notes say which reported pattern each band follows; the numbers themselves are guesses to be tuned with real swings.",
+    "_status": "ALL BANDS ARE PLACEHOLDERS until tuned with real swings. Values are % of the player's calibrated range (0 = hands-off baseline, 100 = max comfortable squeeze); lead and trail are each % of that hand's own calibrated max. Only the address band has a reported number behind it (Mucklow ~45% vs ~25% of max); the other bands follow reported shapes (rise / dip / peak), with guessed numbers.",
     "_sources": {
-      "mucklow": "Kerr-Dineen, L. 'Grip pressure: how hard to squeeze' (Golf Digest / Golf IQ), reporting Liam Mucklow's grip-sensor findings presented at the 2024 Open Forum. The article gives no sample size or method.",
-      "zhang2024": "Zhang K. et al. (2024) 'The assessment of sports performance by grip pressure using flexible piezoresistive pressure sensors in seven sports events', Scientific Reports 14. doi:10.1038/s41598-024-82274-1. Golf part: 1 expert and 1 amateur, ~10 7-iron swings each; the sensor's hand position is not described and there is no lead/trail-hand data."
+      "mucklow_gd": "Kerr-Dineen, L. 'Grip pressure: how hard to squeeze' (Golf Digest / Golf IQ), reporting Liam Mucklow's grip-sensor findings presented at the 2024 Open Forum. No sample size or method given.",
+      "mucklow_golfcom": "Mucklow, L. 'How tightly should you grip the club? Here's what the data says' (GOLF.com), Golf Lab study: SensorGrips on LA Golf shafts + GEARS motion capture, 7-iron, Tour pros vs slicers, hookers and high-handicappers ('a dozen' players; per-group numbers not given; values shown only in graphs). SAME study as mucklow_gd, so the two are not independent.",
+      "zhang2024": "Zhang K. et al. (2024) 'The assessment of sports performance by grip pressure using flexible piezoresistive pressure sensors in seven sports events', Scientific Reports 14. doi:10.1038/s41598-024-82274-1. Golf part: 1 expert and 1 amateur, ~10 7-iron swings each; sensor hand position not described; no lead/trail-hand data."
     },
     "phases": {
       "address": {
-        "total": {"low": 35, "high": 55, "placeholder": true, "basis": "Mucklow (as reported): better players grip at about 45% of their maximum at setup, higher handicappers about 25%; tour pros 'squeeze it way harder to begin with'. Band roughly centred on 45%. Assumes Mucklow's '% of maximum' is comparable to our % of calibrated max squeeze, which is unverified."},
-        "lead": {"low": 35, "high": 60, "placeholder": true, "basis": "Mucklow (as reported): higher handicappers were the only group with higher trail-hand than lead-hand pressure, so the lead band sits above the trail band. Numbers are guesses."},
-        "trail": {"low": 25, "high": 50, "placeholder": true, "basis": "Mucklow (as reported): trail above lead was seen only in higher handicappers; trail band set below the lead band. Numbers are guesses."}
+        "total": {
+          "low": 35,
+          "high": 55,
+          "placeholder": true,
+          "basis": "mucklow_gd: better players grip at about 45% of their maximum at setup, higher handicappers about 25%. mucklow_golfcom: pros grip at address 'nearly twice as hard' as the other groups. Band centred on 45%; 25% reads as too light. Assumes Mucklow's '% of maximum' matches our % of max comfortable squeeze (his max method isn't reported)."
+        },
+        "lead": {
+          "low": 40,
+          "high": 65,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: lead hand is 'the dominant force producer' at every skill level, and pros grip especially hard with the lead hand at address. Numbers are guesses."
+        },
+        "trail": {
+          "low": 25,
+          "high": 50,
+          "placeholder": true,
+          "basis": "mucklow_gd / mucklow_golfcom: higher handicappers are the only group with more trail- than lead-hand pressure. Trail band set below lead. Numbers are guesses."
+        }
       },
       "backswing": {
-        "total": {"low": 35, "high": 60, "placeholder": true, "basis": "No backswing data in either source. Kept close to address per the team's 'steady total pressure' hypothesis (not stated in either source). Note Zhang 2024's single expert was relaxed in the takeaway; band is wide for that reason."},
-        "lead": {"low": 35, "high": 65, "placeholder": true, "basis": "No source data for this phase; carried over from address, lead above trail (Mucklow pattern)."},
-        "trail": {"low": 25, "high": 55, "placeholder": true, "basis": "No source data for this phase; carried over from address."}
+        "total": {
+          "low": 35,
+          "high": 60,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: weekend players 'don't squeeze hard enough at setup or early in the backswing', i.e. pros keep their firm address pressure into the backswing; band kept close to the address band (mucklow_gd ~45% of max). REVISIT after the first real session: zhang2024's single expert was relaxed in the takeaway, which would argue for a lower band. Numbers are guesses."
+        },
+        "lead": {
+          "low": 35,
+          "high": 65,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: lead hand is the dominant force producer at every skill level; carried over from address. Numbers are guesses."
+        },
+        "trail": {
+          "low": 25,
+          "high": 55,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: high-handicappers 'hang on' from halfway into the backswing through impact, with far more trail-hand pressure than pros. Band kept below lead. Numbers are guesses."
+        }
       },
       "top": {
-        "total": {"low": 35, "high": 60, "placeholder": true, "basis": "No total-pressure data for the transition in either source; carried over from address."},
-        "lead": {"low": 40, "high": 70, "placeholder": true, "basis": "Lead hand kept above trail (Mucklow pattern). Numbers are guesses."},
-        "trail": {"low": 15, "high": 45, "placeholder": true, "basis": "Mucklow (as reported): professionals were the only group whose trail-hand pressure decreased in the transition. Band lowered relative to address to reward easing off. Numbers are guesses."}
+        "total": {
+          "low": 40,
+          "high": 65,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: pros' pressure ramps up at the top of the backswing. zhang2024: the expert's grip force starts to appear late in the backswing (before the top). Band raised above address. Numbers are guesses."
+        },
+        "lead": {
+          "low": 45,
+          "high": 75,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: lead hand dominant at all skill levels. Numbers are guesses."
+        },
+        "trail": {
+          "low": 15,
+          "high": 45,
+          "placeholder": true,
+          "basis": "mucklow_gd: pros were the only group whose trail-hand pressure dropped in the transition. mucklow_golfcom: slicers add too much trail-hand pressure starting down. Numbers are guesses."
+        }
       },
       "downswing": {
-        "total": {"low": 40, "high": 70, "placeholder": true, "basis": "Zhang 2024: grip force is generated mainly between the top and impact (1 expert, 1 amateur). Mucklow: higher handicappers 'start with nothing then absolutely squeeze' during the swing. Upper bound guards against a late squeeze. Numbers are guesses."},
-        "lead": {"low": 40, "high": 75, "placeholder": true, "basis": "Lead above trail (Mucklow pattern). Numbers are guesses."},
-        "trail": {"low": 20, "high": 50, "placeholder": true, "basis": "Mucklow (as reported) suggests squeezing the trail hand on the downswing may steepen the swing and block the release (his tentative interpretation). Trail band kept low. Numbers are guesses."}
+        "total": {
+          "low": 35,
+          "high": 70,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: pros' pressure drops right away at the start of the downswing, then peaks again from lead arm parallel into impact; slicers lose pressure mid-downswing. zhang2024: force is generated from the top to impact. Our downswing phase covers both the dip and the second peak, so the band is wide. Numbers are guesses."
+        },
+        "lead": {
+          "low": 40,
+          "high": 75,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: hookers apply a lot of lead-hand pressure into impact; lead hand dominant at all levels. Numbers are guesses."
+        },
+        "trail": {
+          "low": 15,
+          "high": 45,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: high-handicappers' extra trail-hand pressure is 'roughly eight times what a pro uses'; slicers add trail pressure starting down. Band kept low. Numbers are guesses."
+        }
       },
       "impact": {
-        "total": {"low": 45, "high": 80, "placeholder": true, "basis": "Zhang 2024 found no significant difference in impact peak force between their expert and amateur, so the band is wide. Numbers are guesses."},
-        "lead": {"low": 45, "high": 85, "placeholder": true, "basis": "No hand-specific impact data in either source; lead above trail (Mucklow pattern). Numbers are guesses."},
-        "trail": {"low": 25, "high": 60, "placeholder": true, "basis": "No hand-specific impact data in either source. Numbers are guesses."}
+        "total": {
+          "low": 45,
+          "high": 75,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: near impact pros' pressure stays 'noticeably stable' while other groups squeeze harder or lighter. zhang2024: no significant difference in impact peak force between their expert and amateur. Numbers are guesses."
+        },
+        "lead": {
+          "low": 45,
+          "high": 80,
+          "placeholder": true,
+          "basis": "Lead hand dominant (mucklow_golfcom). Numbers are guesses."
+        },
+        "trail": {
+          "low": 20,
+          "high": 55,
+          "placeholder": true,
+          "basis": "mucklow_golfcom: hookers increase trail-hand squeeze just before impact. Numbers are guesses."
+        }
       },
       "follow_through": {
-        "total": {"low": 30, "high": 65, "placeholder": true, "basis": "Zhang 2024: the expert's grip relaxed after the swing while the amateur kept applying force. Band allows easing off and penalises a late death-grip. Numbers are guesses."},
-        "lead": {"low": 30, "high": 70, "placeholder": true, "basis": "No hand-specific follow-through data in either source. Numbers are guesses."},
-        "trail": {"low": 20, "high": 55, "placeholder": true, "basis": "No hand-specific follow-through data in either source. Numbers are guesses."}
+        "total": {
+          "low": 30,
+          "high": 65,
+          "placeholder": true,
+          "basis": "zhang2024: the expert's grip relaxed after the swing while the amateur kept applying force. Mucklow's articles give no follow-through data. Numbers are guesses."
+        },
+        "lead": {
+          "low": 30,
+          "high": 70,
+          "placeholder": true,
+          "basis": "No hand-specific follow-through data in any source. Numbers are guesses."
+        },
+        "trail": {
+          "low": 20,
+          "high": 55,
+          "placeholder": true,
+          "basis": "No hand-specific follow-through data in any source. Numbers are guesses."
+        }
       }
     }
   },
@@ -113,7 +204,7 @@
     "green_min_fraction": 0.7,
     "yellow_min_fraction": 0.4,
     "steadiness_full_scale_pct": 25.0,
-    "_note": "Card dot: share of the saved window where TOTAL pressure is inside the current phase's band (>= green_min -> green, >= yellow_min -> yellow, else red). Steadiness = 100 - 100 x RMS(total - player's address total) / full_scale, from takeaway to the end of the window. PLACEHOLDER scale. The 'steady from address to finish' idea is the team's hypothesis; neither source reports it directly (Zhang 2024 reports the expert's force was more consistent at specific stages)."
+    "_note": "Card dot: share of the saved window where TOTAL pressure is inside the current phase's band (>= green_min -> green, >= yellow_min -> yellow, else red). Steadiness = 100 - 100 x RMS(total - player's address total) / full_scale, from takeaway to the end of the window; full_scale is a PLACEHOLDER. Basis: mucklow_golfcom reports pros 'change total grip pressure the least from start to finish' compared with the other groups. That is relative, not constant: the same pro profile rises at the top, dips at the start of the downswing and peaks again into impact, so a good swing will not score 100."
   },
   "active_player": null,
   "players": {}
