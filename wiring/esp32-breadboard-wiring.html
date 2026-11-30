@@ -1,0 +1,310 @@
+<section id="grip-wiring" aria-label="Smart golf grip wiring on the XIAO ESP32C3">
+  <style>
+    #grip-wiring {
+      --paper: var(--background, Canvas);
+      --ink: var(--foreground, CanvasText);
+      --secondary-ink: var(--muted-foreground, CanvasText);
+      --edge: color-mix(in srgb, var(--ink) 46%, var(--paper));
+      --holes: color-mix(in srgb, var(--ink) 19%, var(--paper));
+      --board: color-mix(in srgb, var(--ink) 6%, var(--paper));
+      --move: color-mix(in srgb, var(--blue, LinkText) 72%, var(--ink));
+      --change: color-mix(in srgb, var(--orange, #bf6100) 70%, var(--ink));
+      --reuse: color-mix(in srgb, var(--green, #16804b) 70%, var(--ink));
+      color: var(--ink);
+      font: 400 var(--font-size-base, 14px)/1.4 system-ui, sans-serif;
+    }
+
+    #grip-wiring .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45em 1.35em;
+      margin-block: 0 1em;
+      padding: 0;
+      list-style: none;
+    }
+
+    #grip-wiring .legend li { display: flex; align-items: center; gap: .45em; }
+    #grip-wiring .legend i { width: 1.4em; border-top: 2px solid; }
+    #grip-wiring .legend .moved { border-top-style: dashed; color: var(--move); }
+    #grip-wiring .legend .changed { border-top-width: 3px; color: var(--change); }
+    #grip-wiring .legend .reused { border-top: 4px double; color: var(--reuse); }
+    #grip-wiring .views {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+      gap: 1.05em 1.5em;
+      align-items: start;
+    }
+
+    #grip-wiring h3 { font-size: 1em; font-weight: 500; margin: 0; }
+    #grip-wiring figure { margin: 0; min-width: 0; }
+    #grip-wiring svg { display: block; width: 100%; height: auto; }
+    #grip-wiring svg text {
+      fill: var(--ink);
+      font-family: system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 400;
+    }
+    #grip-wiring svg .part { font-weight: 500; }
+    #grip-wiring svg .pin { font-family: ui-monospace, monospace; }
+    #grip-wiring svg .dim { fill: var(--secondary-ink); }
+    #grip-wiring svg .face { fill: var(--board); stroke: var(--edge); }
+    #grip-wiring svg .body { fill: var(--paper); stroke: var(--edge); }
+    #grip-wiring svg .chip { fill: var(--holes); stroke: var(--edge); }
+    #grip-wiring svg .port { fill: var(--paper); stroke: var(--edge); }
+    #grip-wiring svg .trace {
+      fill: none;
+      stroke: var(--edge);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    #grip-wiring svg .move { stroke: var(--move); stroke-width: 1.9; stroke-dasharray: 4 3; }
+    #grip-wiring svg .change { stroke: var(--change); stroke-width: 2.2; }
+    #grip-wiring svg .reuse { stroke: var(--reuse); stroke-width: 1.2; }
+    #grip-wiring svg .power { stroke: var(--ink); stroke-width: 1.5; }
+    #grip-wiring svg .join { fill: var(--change); }
+    #grip-wiring svg .board-hole { fill: var(--holes); }
+    #grip-wiring svg .terminal-group { fill: none; stroke: var(--edge); }
+    #grip-wiring svg .terminal-focus { stroke: var(--ink); stroke-width: 1.35; }
+    #grip-wiring svg .resistor { fill: var(--paper); stroke: var(--change); stroke-width: 1.5; }
+    #grip-wiring svg .label-back { fill: var(--board); }
+
+    #grip-wiring figcaption { margin-top: .25em; color: var(--secondary-ink); }
+    #grip-wiring .battery { margin: 1em 0 0; }
+  </style>
+
+  <ul class="legend" aria-label="Wire legend">
+    <li><i class="moved" aria-hidden="true"></i> Moved to a XIAO pin</li>
+    <li><i class="changed" aria-hidden="true"></i> Circuit change</li>
+    <li><i class="reused" aria-hidden="true"></i> Reused wiring</li>
+  </ul>
+
+  <div class="views">
+    <figure>
+      <h3>XIAO ESP32C3 pin map</h3>
+      <svg viewBox="0 0 336 254" role="img" aria-labelledby="grip-xiao-title grip-xiao-desc">
+        <title id="grip-xiao-title">XIAO ESP32C3 from the component side, with USB-C at the top</title>
+        <desc id="grip-xiao-desc">D1 reads the resistor junction and replaces ESP32 GPIO 34. Mux A S0, S1, S2, S3 go to D2, D3, D6, D7, replacing GPIO 18, 19, 21, 22. Mux B S0, S1, S2 go to D8, D9, D10, replacing GPIO 23, 25, 26. IMU SDA and SCL go to D4 and D5, replacing GPIO 33 and 32. 3V3 feeds the 3V3 group, and GND goes to GND A. D0 and 5V are open.</desc>
+
+        <rect class="face" x="109" y="31" width="118" height="217" rx="8"/>
+        <rect class="chip" x="146" y="22" width="44" height="25" rx="4"/>
+        <path class="trace" d="M152 30H184"/>
+        <text class="part" x="168" y="15" text-anchor="middle">USB-C · power + data</text>
+        <rect class="chip" x="147" y="118" width="42" height="39" rx="3"/>
+        <path class="trace" d="M153 124H183V151H153Z M151 169H160V177H151Z M176 169H185V177H176Z"/>
+        <text class="part" x="168" y="141" text-anchor="middle">C3</text>
+
+        <path class="trace change" d="M92 89H109"/>
+        <path class="trace move" d="M92 117H109 M92 145H109 M92 173H109 M92 201H109 M92 229H109 M227 145H244 M227 173H244 M227 201H244 M227 229H244"/>
+        <path class="trace power" d="M227 89H244 M227 117H244"/>
+
+        <g class="port">
+          <circle cx="109" cy="61" r="3.5"/><circle cx="227" cy="61" r="3.5"/>
+          <circle cx="109" cy="89" r="3.5"/><circle cx="227" cy="89" r="3.5"/>
+          <circle cx="109" cy="117" r="3.5"/><circle cx="227" cy="117" r="3.5"/>
+          <circle cx="109" cy="145" r="3.5"/><circle cx="227" cy="145" r="3.5"/>
+          <circle cx="109" cy="173" r="3.5"/><circle cx="227" cy="173" r="3.5"/>
+          <circle cx="109" cy="201" r="3.5"/><circle cx="227" cy="201" r="3.5"/>
+          <circle cx="109" cy="229" r="3.5"/><circle cx="227" cy="229" r="3.5"/>
+        </g>
+
+        <g class="pin">
+          <text x="120" y="65">D0</text><text x="216" y="65" text-anchor="end">5V</text>
+          <text x="120" y="93">D1</text><text x="216" y="93" text-anchor="end">GND</text>
+          <text x="120" y="121">D2</text><text x="216" y="121" text-anchor="end">3V3</text>
+          <text x="120" y="149">D3</text><text x="216" y="149" text-anchor="end">D10</text>
+          <text x="120" y="177">D4</text><text x="216" y="177" text-anchor="end">D9</text>
+          <text x="120" y="205">D5</text><text x="216" y="205" text-anchor="end">D8</text>
+          <text x="120" y="233">D6</text><text x="216" y="233" text-anchor="end">D7</text>
+        </g>
+
+        <g text-anchor="end">
+          <text class="dim" x="87" y="65">Open</text>
+          <text x="87" y="86">ADC junction</text><text class="dim" x="87" y="99">was GPIO 34</text>
+          <text x="87" y="114">Mux A S0</text><text class="dim" x="87" y="127">was GPIO 18</text>
+          <text x="87" y="142">Mux A S1</text><text class="dim" x="87" y="155">was GPIO 19</text>
+          <text x="87" y="170">IMU SDA</text><text class="dim" x="87" y="183">was GPIO 33</text>
+          <text x="87" y="198">IMU SCL</text><text class="dim" x="87" y="211">was GPIO 32</text>
+          <text x="87" y="226">Mux A S2</text><text class="dim" x="87" y="239">was GPIO 21</text>
+        </g>
+        <g>
+          <text class="dim" x="249" y="65">Open</text>
+          <text x="249" y="93">GND A</text>
+          <text x="249" y="121">3V3 group</text>
+          <text x="249" y="142">Mux B S2</text><text class="dim" x="249" y="155">was GPIO 26</text>
+          <text x="249" y="170">Mux B S1</text><text class="dim" x="249" y="183">was GPIO 25</text>
+          <text x="249" y="198">Mux B S0</text><text class="dim" x="249" y="211">was GPIO 23</text>
+          <text x="249" y="226">Mux A S3</text><text class="dim" x="249" y="239">was GPIO 22</text>
+        </g>
+      </svg>
+      <figcaption>Use the XIAO’s printed <strong>D</strong> labels. Numbers marked “was” are original ESP32 GPIOs.</figcaption>
+    </figure>
+
+    <figure>
+      <h3>Unlabeled mini breadboard</h3>
+      <svg viewBox="-12 0 348 254" role="img" aria-labelledby="grip-breadboard-title grip-breadboard-desc">
+        <title id="grip-breadboard-title">Five-hole groups on a mini breadboard without power rails</title>
+        <desc id="grip-breadboard-desc">From top to bottom, the five holes of the 3V3 group receive XIAO 3V3, Mux A VCC, Mux A SIG/COM, Mux B VCC, and IMU VIN. GND A receives the jumper to GND B, XIAO GND, Mux A GND, Mux A EN, and IMU GND. GND B receives the jumper from GND A, Mux B GND, Mux B EN, Mux B S3, and one leg of the 10 kilohm resistor. The other leg of the 10 kilohm resistor, the XIAO D1 jumper, and one leg of the 4.7 kilohm resistor share the D1 group. The other leg of the 4.7 kilohm resistor shares a separate group with Mux B SIG/COM.</desc>
+
+        <defs>
+          <pattern id="grip-breadboard-holes" x="18" y="46" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle class="board-hole" cx="6" cy="6" r="2.05"/>
+          </pattern>
+          <pattern id="grip-breadboard-lower-holes" x="18" y="150" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle class="board-hole" cx="6" cy="6" r="2.05"/>
+          </pattern>
+        </defs>
+
+        <rect class="face" x="-7" y="41" width="260" height="175" rx="8"/>
+        <rect x="18" y="46" width="228" height="60" fill="url(#grip-breadboard-holes)"/>
+        <rect x="18" y="150" width="228" height="60" fill="url(#grip-breadboard-lower-holes)"/>
+        <rect class="body" x="18" y="114" width="228" height="16" rx="2"/>
+        <text class="dim" x="27" y="126">Center gap</text>
+        <g class="terminal-group">
+          <rect class="terminal-focus" x="67" y="46" width="10" height="60" rx="4"/>
+          <rect class="terminal-focus" x="163" y="46" width="10" height="60" rx="4"/>
+          <rect class="terminal-focus" x="235" y="46" width="10" height="60" rx="4"/>
+          <rect x="67" y="150" width="10" height="60" rx="4"/>
+          <rect x="163" y="150" width="10" height="60" rx="4"/>
+        </g>
+
+        <g class="part" text-anchor="middle">
+          <text x="72" y="19">3V3 group</text>
+          <text x="168" y="19">GND A</text>
+          <text x="240" y="19">GND B</text>
+        </g>
+        <rect class="label-back" x="-6" y="46" width="69" height="60"/>
+        <rect class="label-back" x="79" y="46" width="75" height="60"/>
+        <path class="trace power" d="M64 52H72 M64 64H72 M64 88H72 M64 100H72 M168 52V32H240V52 M156 64H168 M156 76H168 M156 88H168 M156 100H168 M240 64H256 M240 76H256"/>
+        <path class="trace change" d="M64 76H72 M240 88H256"/>
+        <path class="trace" d="M156 52H161 M247 52H256 M247 100H256"/>
+        <g fill="var(--ink)">
+          <circle cx="72" cy="52" r="2.7"/><circle cx="72" cy="64" r="2.7"/>
+          <circle cx="72" cy="88" r="2.7"/><circle cx="72" cy="100" r="2.7"/>
+          <circle cx="168" cy="52" r="2.7"/><circle cx="168" cy="64" r="2.7"/>
+          <circle cx="168" cy="76" r="2.7"/><circle cx="168" cy="88" r="2.7"/>
+          <circle cx="168" cy="100" r="2.7"/><circle cx="240" cy="52" r="2.7"/>
+          <circle cx="240" cy="64" r="2.7"/><circle cx="240" cy="76" r="2.7"/>
+        </g>
+        <g class="part" text-anchor="end">
+          <text x="60" y="56">XIAO 3V3</text>
+          <text x="60" y="68">Mux A VCC</text>
+          <text x="60" y="80">Mux A SIG</text>
+          <text x="60" y="92">Mux B VCC</text>
+          <text x="60" y="104">IMU VIN</text>
+          <text x="152" y="56">To GND B</text>
+          <text x="152" y="68">XIAO GND</text>
+          <text x="152" y="80">Mux A GND</text>
+          <text x="152" y="92">Mux A EN</text>
+          <text x="152" y="104">IMU GND</text>
+        </g>
+        <g class="part">
+          <text x="260" y="56">From GND A</text>
+          <text x="260" y="68">Mux B GND</text>
+          <text x="260" y="80">Mux B EN</text>
+          <text x="260" y="92">Mux B S3</text>
+          <text x="260" y="104">10 kΩ to D1</text>
+        </g>
+
+        <path class="trace change" d="M12 218V192H72 M72 180H96 M144 180H168 M168 192H248V218 M168 156V140H180 M228 140H240V100"/>
+        <rect class="resistor" x="96" y="175" width="48" height="10" rx="2"/>
+        <rect class="resistor" x="180" y="135" width="48" height="10" rx="2"/>
+        <g class="join">
+          <circle cx="72" cy="76" r="3.1"/>
+          <circle cx="72" cy="180" r="3.1"/><circle cx="72" cy="192" r="3.1"/>
+          <circle cx="168" cy="156" r="3.1"/><circle cx="168" cy="180" r="3.1"/>
+          <circle cx="168" cy="192" r="3.1"/><circle cx="240" cy="100" r="3.1"/>
+          <circle cx="240" cy="88" r="3.1"/>
+        </g>
+
+        <rect class="label-back" x="96" y="157" width="48" height="15"/>
+        <text class="part" x="120" y="169" text-anchor="middle">4.7 kΩ</text>
+        <text class="part" x="204" y="126" text-anchor="middle">10 kΩ</text>
+        <text class="part" x="8" y="233">Mux B SIG/COM</text>
+        <text class="part" x="252" y="233" text-anchor="end">XIAO D1</text>
+      </svg>
+      <figcaption><strong>Each of the three upper groups uses all five holes.</strong> One jumper joins the ground groups. The 10 kΩ resistor connects GND B to the D1 group.</figcaption>
+    </figure>
+
+    <figure>
+      <h3>Pressure sensor and muxes</h3>
+      <svg viewBox="0 0 336 233" role="img" aria-labelledby="grip-sensor-title grip-sensor-desc">
+        <title id="grip-sensor-title">The existing pressure sensor and 74HC4067 wiring</title>
+        <desc id="grip-sensor-desc">Match sensor leads A0 through A9 to channels C0 through C9 on Mux A. Match sensor leads B0 through B6 to C0 through C6 on Mux B. Other mux channels are open.</desc>
+
+        <text class="part" x="168" y="19" text-anchor="middle">10 × 7 pressure sensor</text>
+        <rect class="face" x="92" y="28" width="152" height="99" rx="6"/>
+        <rect class="body" x="109" y="41" width="118" height="74" rx="2"/>
+        <path class="trace" d="M120 47V109 M136 47V109 M152 47V109 M168 47V109 M184 47V109 M200 47V109 M216 47V109 M113 49H223 M113 55H223 M113 61H223 M113 67H223 M113 73H223 M113 79H223 M113 85H223 M113 91H223 M113 97H223 M113 103H223"/>
+
+        <path class="trace reuse" d="M92 72H44V153 M92 76H48V153 M92 80H52V153 M244 94H284V153 M244 98H288V153 M244 102H292V153"/>
+        <text class="part" x="8" y="62">A0–A9</text>
+        <text class="part" x="328" y="85" text-anchor="end">B0–B6</text>
+
+        <rect class="face" x="9" y="154" width="147" height="72" rx="6"/>
+        <rect class="face" x="180" y="154" width="147" height="72" rx="6"/>
+        <rect class="chip" x="21" y="185" width="36" height="26" rx="2"/>
+        <rect class="chip" x="279" y="185" width="36" height="26" rx="2"/>
+        <path class="trace" d="M27 191H51V205H27Z M285 191H309V205H285Z"/>
+        <g class="port">
+          <circle cx="44" cy="154" r="2.3"/><circle cx="48" cy="154" r="2.3"/><circle cx="52" cy="154" r="2.3"/>
+          <circle cx="284" cy="154" r="2.3"/><circle cx="288" cy="154" r="2.3"/><circle cx="292" cy="154" r="2.3"/>
+        </g>
+        <text class="part" x="48" y="173" text-anchor="middle">C0–C9</text>
+        <text class="part" x="288" y="173" text-anchor="middle">C0–C6</text>
+        <text class="part" x="70" y="193">Mux A</text>
+        <text x="70" y="210">74HC4067</text>
+        <text class="part" x="193" y="193">Mux B</text>
+        <text x="193" y="210">74HC4067</text>
+      </svg>
+      <figcaption>Reuse the sensor and both muxes. Keep all 17 leads on their existing channels and leave the other channels open.</figcaption>
+    </figure>
+
+    <figure>
+      <h3>Power, mux enables, and IMU</h3>
+      <svg viewBox="0 0 336 241" role="img" aria-labelledby="grip-power-title grip-power-desc">
+        <title id="grip-power-title">Power and ground fan-out to both muxes and the IMU</title>
+        <desc id="grip-power-desc">The 3V3 group feeds both mux VCC pins and IMU VIN. GND A feeds Mux A GND and EN and IMU GND. GND B feeds Mux B GND, EN, and S3. Mux A SIG/COM goes to 3V3, replacing original ESP32 GPIO 13. Mux B S3 was on GPIO 27. IMU SDA and SCL connect to D4 and D5.</desc>
+
+        <text class="part" x="7" y="18">3V3 group</text>
+        <path class="trace power" d="M21 26V210 M21 63H76 M21 132H76 M21 210H76 M260 63H273 M260 132H273 M260 210H273"/>
+        <path class="trace change" d="M21 81H76 M260 150H273"/>
+
+        <rect class="face" x="76" y="34" width="184" height="62" rx="6"/>
+        <rect class="face" x="76" y="103" width="184" height="62" rx="6"/>
+        <rect class="face" x="76" y="181" width="184" height="56" rx="6"/>
+        <g class="port">
+          <circle cx="76" cy="63" r="3"/><circle cx="76" cy="81" r="3"/>
+          <circle cx="260" cy="63" r="3"/><circle cx="76" cy="132" r="3"/>
+          <circle cx="260" cy="132" r="3"/><circle cx="260" cy="150" r="3"/>
+          <circle cx="76" cy="210" r="3"/><circle cx="260" cy="210" r="3"/>
+        </g>
+        <g fill="var(--ink)">
+          <circle cx="21" cy="63" r="2.2"/>
+          <circle cx="21" cy="132" r="2.2"/>
+          <circle cx="21" cy="210" r="2.2"/>
+        </g>
+        <circle class="join" cx="21" cy="81" r="2.8"/>
+
+        <text class="part" x="168" y="49" text-anchor="middle">Mux A</text>
+        <text x="87" y="67">VCC</text><text x="249" y="67" text-anchor="end">GND, EN</text>
+        <text class="part" x="278" y="67">GND A</text>
+        <text x="87" y="85">SIG/COM<tspan class="dim"> · was GPIO 13</tspan></text>
+
+        <text class="part" x="168" y="118" text-anchor="middle">Mux B</text>
+        <text x="87" y="136">VCC</text><text x="249" y="136" text-anchor="end">GND, EN</text>
+        <text class="part" x="278" y="136">GND B</text>
+        <text x="249" y="154" text-anchor="end"><tspan class="dim">was GPIO 27 · </tspan>S3</text>
+        <text class="part" x="278" y="154">GND B</text>
+
+        <text class="part" x="168" y="196" text-anchor="middle">Adafruit LSM6DSOX</text>
+        <text x="87" y="214">VIN</text><text x="249" y="214" text-anchor="end">GND</text>
+        <text class="part" x="278" y="214">GND A</text>
+        <text x="168" y="229" text-anchor="middle">SDA → D4     SCL → D5</text>
+      </svg>
+      <figcaption>Reuse the LSM6DSOX IMU. Give each listed wire its own hole in <strong>GND A</strong> or <strong>GND B</strong>.</figcaption>
+    </figure>
+  </div>
+
+  <p class="battery"><strong>Optional 3.7 V LiPo.</strong> Connect its + and − leads to the matching battery pads on the underside of the XIAO.</p>
+</section>
