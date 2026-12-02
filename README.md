@@ -1,6 +1,6 @@
 # Smart golf grip — Seeed Studio XIAO ESP32C3
 
-The firmware scans the existing 10 × 7 tactile sensor through two multiplexers
+The firmware scans the existing tactile sensor (now 9 × 7: lead A9 is broken and unused) through two multiplexers
 and reads an LSM6DSOX IMU. USB-C carries the data to `heatmap.py`.
 
 These directions assume **two CD74HC4067 / 74HC4067 16-channel breakout boards**
@@ -126,7 +126,7 @@ the firmware selects the row and column independently.
 | Both mux EN / E pins | GND rail; LOW enables the switches |
 | Mux A SIG / COM | 3V3 rail |
 | Mux B S3 | GND rail |
-| Sensor A0–A9, the ten-lead side | Mux A channels C0–C9, respectively |
+| Sensor A0–A8, the long side | Mux A channels C0–C8, respectively (A9 / C9 is broken and no longer scanned) |
 | Sensor B0–B6, the seven-lead side | Mux B channels C0–C6, respectively |
 | Unused mux channels | Leave unconnected |
 | Adafruit LSM6DSOX VIN | 3V3 rail |
@@ -199,7 +199,7 @@ D0/GPIO2 is another strapping pin and is deliberately unused. See
 5. If it will not upload, hold **BOOT**, press and release **RESET**, then
    release BOOT. Select the USB port again if it changed, and retry.
 6. Open Serial Monitor at **460800**. Per scan, expect a `T,` timestamp line,
-   an `F,` line with 70 numbers, then ten `T,` + `I,` pairs (six IMU values each),
+   an `F,` line with 63 numbers, then nine `T,` + `I,` pairs (six IMU values each),
    plus `#` status messages (see [Serial format](#serial-format)). If the IMU is
    absent, tactile scanning still runs. Reset after opening the monitor to see startup
    messages if needed, then **close Serial Monitor** before running Python.
@@ -247,7 +247,7 @@ force or physical pressure.
 3. Run the heatmap, let it calibrate, then press different sensor locations.
    Raw readings should rise under pressure. Constant/noisy readings suggest
    a missing pull-down, disabled mux, or incorrect SIG/select wiring.
-4. If rows A8/A9 fail, check Mux A S3 → D7. If columns fail, check Mux B
+4. If row A8 fails, check Mux A S3 → D7 (A8 is the only row that sets S3 HIGH). If columns fail, check Mux B
    S3 → GND and the order S0 → D8, S1 → D9, S2 → D10.
 5. Tilt the IMU and look for changing acceleration values. An IMU warning
    calls for checking VIN, GND, SDA/D4, SCL/D5, and its I²C mode.
@@ -265,8 +265,8 @@ One text line per item over USB serial (460800 baud). For every scan the firmwar
 
 ```text
 T,<start_us>,<end_us>            capture time of the NEXT line (micros() since boot)
-F,<70 raw readings>              0-4095, row-major: A0B0, A0B1 ... A0B6, A1B0 ... A9B6
-T,<start_us>,<end_us>            } ten times: one IMU sample read after each row,
+F,<63 raw readings>              0-4095, row-major: A0B0, A0B1 ... A0B6, A1B0 ... A8B6
+T,<start_us>,<end_us>            } nine times: one IMU sample read after each row,
 I,ax,ay,az,gx,gy,gz              }   accel m/s^2 (±16 g), gyro rad/s (±2000 dps)
 ```
 
@@ -275,12 +275,13 @@ I,ax,ay,az,gx,gy,gz              }   accel m/s^2 (±16 g), gyro rad/s (±2000 dp
   latest `I` sample.
 - For an `F` line, `start_us`/`end_us` are the start and end of the scan. Rows
   are evenly spaced in time, so row *a* was read at about
-  `start + (a + 0.5) / 10 × (end − start)`. For an `I` line they bracket the
+  `start + (a + 0.5) / 9 × (end − start)`. For an `I` line they bracket the
   I²C read.
 - `micros()` wraps every ~71.6 minutes; readers must unwrap it
   (`swing_dashboard.py` does).
 - Status lines start with `#`. At boot the firmware sends
-  `#CFG,rows=10,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=10,ts=us`.
+  `#CFG,rows=9,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=9,ts=us`.
+  The dashboard checks rows/cols against `dashboard_config.json` and warns on a mismatch.
 - The IMU runs at 833 Hz (accel and gyro). The firmware scans continuously
   (the old `delay(10)` is gone). The LSM6DSOX's true full scale is about
   156.9 m/s² (16 g) and 40.0 rad/s (2294 °/s). A full-speed swing can still
@@ -344,7 +345,7 @@ The profile is saved under `players` in the config with a timestamp, and becomes
 to heatmap.py's scale (100% = ADC 4095) and says "uncalibrated".
 
 **Lead / trail:** rows from the butt end up to `hands.split_row` (A0–A4) are the
-lead hand, the rest are the trail hand. The lead hand is the top hand for
+lead hand, the rest (A5–A8) are the trail hand. The lead hand is the top hand for
 left-handed golfers too. `handedness` only changes the hand labels and mirrors
 the golfer; swing detection works in either direction.
 
@@ -359,6 +360,25 @@ the golfer; swing detection works in either direction.
 - *Follow-through* runs from impact until the grip is still again.
 
 Each swing keeps 2.0 s before and 1.0 s after impact (`capture` in the config).
+
+**Record swing button (slow swings).** Automatic detection only fires when rotation
+passes 12 rad/s (about 2 turns per second) and the downswing takes under 0.6 s, so
+slow, careful swings (for example while the grip is tethered by wires) are never
+picked up. For those, press **Record swing** in the sidebar, or the **R** key:
+
+1. A 3 s countdown gives you time to take your address.
+2. Recording runs until the club has turned at least 180° in total and then stays
+   still for 1 s. Picking the club up doesn't stop it. **Stop** (or **R** again)
+   ends it early; it always stops after 12 s.
+3. The same analysis runs on the recording, with no speed trigger: the peak is the
+   fastest moment, and the "moving" and "still" thresholds are 12% and 6% of that
+   peak. Timing limits are relaxed (downswing up to 4 s).
+
+The swing is saved like any other, with `trigger.mode = "manual"` and the recording's
+start/stop times. Its window runs from 1 s before takeaway to 0.5 s after the finish,
+so it can be longer than the automatic 2 s + 1 s. Automatic detection is paused while
+recording. All settings are in the `manual` section of the config. In `--replay`
+mode the button makes the synthetic golfer do a slow swing.
 
 **Sweet-spot bands** in `dashboard_config.json` are **placeholders**. Each one has
 a `basis` note saying which reported pattern it follows (Mucklow / Golf Digest;
@@ -375,15 +395,16 @@ One JSON file per swing, `swings/<YYYYMMDDTHHMMSS>_<player>_<NNNN>.json`.
 |---|---|
 | `swing_id`, `swing_number`, `player`, `handedness`, `recorded_at` | identity; `recorded_at` is ISO-8601 local time of impact |
 | `source` | `live`, `synthetic` or `replay` (`replay_of` = original id) |
+| `trigger` | `{mode: "auto"}`, or for the Record button `{mode: "manual", stop_reason, start, stop, settings}` (times relative to impact) |
 | `timestamps` | `device_us` (firmware `T` lines) or `host` (old firmware: PC arrival time) |
 | `sensor` | rows, cols, orientation flags, dimensions, `order` (index = a·cols + b), `split_row`, `lead_nodes` |
 | `imu_config` | ranges, data rate, clip thresholds used for the flags below |
-| `window` | `pre_impact_s`, `post_impact_s`, `t_ref_device_us` |
+| `window` | `pre_impact_s`, `post_impact_s` (2.0 / 1.0 for automatic swings, variable for Record-button swings), `t_ref_device_us` |
 | `calibration` | the full player profile used: per-node `baseline`, `max`, `span`; `total/lead/trail_max_adc`; `address` pressures; `imu_rest`; tuned `detection`; `created_at` |
 | `detection_settings`, `processing` | thresholds and noise settings in effect |
 | `pressure.t` | frame time = middle of the scan; `t_scan_start` / `t_scan_end` give per-row timing |
-| `pressure.raw` | frames × 70 raw ADC readings (unsmoothed) |
-| `pressure.norm_pct` | frames × 70: `(raw − baseline) / span × 100`, unclipped, unsmoothed |
+| `pressure.raw` | frames × 63 raw ADC readings (unsmoothed) |
+| `pressure.norm_pct` | frames × 63: `(raw − baseline) / span × 100`, unclipped, unsmoothed |
 | `pressure.total_pct`, `lead_pct`, `trail_pct` | sum of above-baseline counts / calibrated max × 100 (no deadband or smoothing) |
 | `pressure.lead_share` | lead / (lead + trail) above-baseline counts, `null` when no pressure |
 | `imu.t`, `accel_ms2`, `gyro_rads` | samples × 3, chip axes, as sent by the firmware |

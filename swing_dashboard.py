@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Swing dashboard for the smart golf grip (10 x 7 velostat matrix + LSM6DSOX IMU on a
+Swing dashboard for the smart golf grip (9 x 7 velostat matrix + LSM6DSOX IMU on a
 Seeed XIAO ESP32C3 running tactile_stream.ino).
 
 Runs a local web app (Dash + Plotly) that reads the grip over USB serial, detects
@@ -50,8 +50,8 @@ ACCEL_MG_PER_LSB = {2: 0.061, 4: 0.122, 8: 0.244, 16: 0.488}
 # Built-in fallbacks; dashboard_config.json overrides every key it contains.
 DEFAULTS = {
     "serial": {"port": "auto", "baud": 460800},
-    "sensor": {"rows": 10, "cols": 7, "a0_at_butt": True, "b0_on_right": True,
-               "top_width_mm": 80.0, "bottom_width_mm": 62.0, "length_mm": 150.0, "adc_max": 4095},
+    "sensor": {"rows": 9, "cols": 7, "a0_at_butt": True, "b0_on_right": True,
+               "top_width_mm": 80.0, "bottom_width_mm": 63.8, "length_mm": 135.0, "adc_max": 4095},
     "hands": {"handedness": "right", "split_row": 5},
     "imu": {"accel_range_g": 16, "gyro_range_dps": 2000, "odr_hz": 833, "clip_fraction": 0.995},
     "capture": {"pre_impact_s": 2.0, "post_impact_s": 1.0, "buffer_s": 12.0,
@@ -61,6 +61,11 @@ DEFAULTS = {
                   "downswing_max_s": 0.6, "impact_search_s": 0.08, "impact_phase_half_s": 0.03,
                   "top_fraction": 0.2, "top_max_half_s": 0.15, "smoothing_s": 0.02,
                   "jolt_min_ms3": 8000.0, "jolt_ratio": 4.0, "pressure_spike_window_s": 0.06},
+    "manual": {"countdown_s": 3.0, "max_s": 12.0, "stop_still_s": 1.0, "move_gyro_rads": 0.8,
+               "min_rotation_deg": 180.0, "start_fraction": 0.12, "still_fraction": 0.06,
+               "smoothing_s": 0.05, "backswing_min_s": 0.15, "backswing_max_s": 8.0,
+               "downswing_max_s": 4.0, "top_max_half_s": 0.3, "keep_before_takeaway_s": 1.0,
+               "keep_after_finish_s": 0.5},
     "noise": {"node_deadband_pct": 0.0, "moving_average_frames": 0, "display_smoothing": "off",
               "sensitivity_pct": 100.0},
     "calibration_procedure": {"baseline_s": 3.0, "max_squeeze_s": 5.0, "address_s": 3.0, "settle_s": 0.5,
@@ -360,24 +365,52 @@ def runs(mask):
     return list(zip(np.where(d == 1)[0], np.where(d == -1)[0] - 1))
 
 
-def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pre_s, post_s):
+def manual_det(det, peak, noise, man):
+    """Detection settings for a Record-button swing: the speed thresholds scale with
+    this swing's own peak rotation, so a slow swing is analysed like a fast one."""
+    d = dict(det)
+    d.update({
+        "smoothing_s": man["smoothing_s"],
+        "start_gyro_rads": round(max(man["start_fraction"] * peak, 3 * noise + 0.1), 3),
+        "still_gyro_rads": round(max(man["still_fraction"] * peak, 2 * noise + 0.1), 3),
+        "backswing_min_s": man["backswing_min_s"], "backswing_max_s": man["backswing_max_s"],
+        "downswing_max_s": man["downswing_max_s"], "top_max_half_s": man["top_max_half_s"],
+        "axis_window_s": man["backswing_max_s"],
+    })
+    return d
+
+
+def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pre_s, post_s,
+                  manual=None):
     """Find takeaway, top, impact and finish around one candidate swing.
-    t_first = first IMU time whose |gyro| exceeded impact_min. The analysis window is
-    fixed relative to t_first, so live detection and replay give the same answer."""
-    lo, hi = t_first - pre_s - 1.5, t_first + post_s + 0.35
+    Auto mode: t_first = first IMU time whose |gyro| exceeded impact_min. The analysis
+    window is fixed relative to t_first, so live detection and replay give the same answer.
+    Manual mode (Record button): manual = {"t0", "t1", "noise", "settings"}; the window is
+    t0..t1, the peak is the fastest moment in it, and thresholds come from manual_det()."""
+    if manual:
+        lo, hi = manual["t0"], manual["t1"]
+    else:
+        lo, hi = t_first - pre_s - 1.5, t_first + post_s + 0.35
     m = (it >= lo) & (it <= hi)
     it, gyro, accel = it[m], gyro[m], accel[m]
     if len(it) < 30:
         return {"valid": False, "reason": "not enough IMU samples"}
     dt = np.diff(it)
     rate = 1.0 / max(np.median(dt), 1e-4)
-    nsm = max(1, int(round(det["smoothing_s"] * rate)))
     g = gyro - np.asarray(bias)
-    wmag = moving_average(np.linalg.norm(g, axis=1), nsm)
-
-    i_first = int(np.searchsorted(it, t_first))
-    j_end = max(i_first + 1, int(np.searchsorted(it, t_first + 0.3)))
-    ipk = i_first + int(np.argmax(wmag[i_first:j_end]))
+    if manual:
+        nsm = max(1, int(round(manual["settings"]["smoothing_s"] * rate)))
+        wmag = moving_average(np.linalg.norm(g, axis=1), nsm)
+        ipk = int(np.argmax(wmag))
+        det = manual_det(det, float(wmag[ipk]), manual["noise"], manual["settings"])
+        i_first, j_end = 0, len(it) - 1
+        post_s = hi - it[ipk]
+    else:
+        nsm = max(1, int(round(det["smoothing_s"] * rate)))
+        wmag = moving_average(np.linalg.norm(g, axis=1), nsm)
+        i_first = int(np.searchsorted(it, t_first))
+        j_end = max(i_first + 1, int(np.searchsorted(it, t_first + 0.3)))
+        ipk = i_first + int(np.argmax(wmag[i_first:j_end]))
 
     gclip = (np.abs(gyro) >= clip["gyro_rads"]).any(1)
     aclip = (np.abs(accel) >= clip["accel_ms2"]).any(1)
@@ -390,7 +423,7 @@ def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pr
     else:
         ref_t, ref_method = it[ipk], "gyro_peak"
 
-    sel = (it >= it[ipk] - 1.5) & (it <= it[ipk]) & (wmag > det["start_gyro_rads"])
+    sel = (it >= it[ipk] - det.get("axis_window_s", 1.5)) & (it <= it[ipk]) & (wmag > det["start_gyro_rads"])
     if sel.sum() < 10:
         return {"valid": False, "reason": "too little rotation before the peak"}
     _, _, vt = np.linalg.svd(g[sel], full_matrices=False)
@@ -453,6 +486,8 @@ def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pr
         if jolt >= det["jolt_min_ms3"] and jolt >= det["jolt_ratio"] * base_jerk:
             impact_t, method = float(jt[jm]), "accel_jolt"
     downswing_s = impact_t - top_t
+    if manual:
+        post_s = hi - impact_t
 
     if not (det["backswing_min_s"] <= backswing_s <= det["backswing_max_s"]) and address_found:
         return {"valid": False, "reason": f"backswing {backswing_s:.2f}s out of range"}
@@ -507,7 +542,7 @@ def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pr
             "gyro_clipped": bool(clip_run), "accel_clipped_near_impact":
                 bool(aclip[(it >= impact_t - 0.05) & (it <= impact_t + 0.05)].any()),
             "swing_axis": axis.round(4).tolist(),
-            "prog_t": it, "prog": prog}
+            "prog_t": it, "prog": prog, "det": det}
 
 
 def build_phases(res, w_lo, w_hi, det):
@@ -669,7 +704,11 @@ class SyntheticGrip:
 
     def _plan(self, t0):
         sc = self.scenario
-        if sc in ("auto", "warmup"):
+        if sc == "slow":
+            segs = [("address", 4.2, {"pattern": "steady"}),       # covers the 3 s countdown
+                    ("swing", 2.0, {"pattern": "steady", "speed": 0.15}),
+                    ("hold", 3.0, {"pattern": "steady"})] + [("hold", 3.0, {"pattern": "steady"})] * 3
+        elif sc in ("auto", "warmup"):
             pattern = "steady" if sc == "warmup" or self.cycle % 2 == 0 else "late_squeeze"
             speed = 0.6 if sc == "warmup" else 1.0
             self.cycle += 1
@@ -688,10 +727,14 @@ class SyntheticGrip:
 
     def _swing_params(self, seg):
         sp = seg["speed"]
-        tb = 0.85 if seg["pattern"] == "steady" else 0.72
-        td = 0.28 / math.sqrt(sp)
-        arc = 1.0 if sp >= 1 else 0.88
-        seg.update(tb=tb, td=td, wb=2 * 3.4 * arc / tb, wd=3.5 * 3.5 * arc / td)
+        if sp < 0.5:            # slow, careful practice swing (e.g. tethered by wires): no ball
+            tb, td = 2.2, 1.1
+            seg.update(tb=tb, td=td, wb=2 * 2.6 / tb, wd=3.5 * 1.6 / td, jolt=False)   # peaks ~5 rad/s
+        else:
+            tb = 0.85 if seg["pattern"] == "steady" else 0.72
+            td = 0.28 / math.sqrt(sp)
+            arc = 1.0 if sp >= 1 else 0.88
+            seg.update(tb=tb, td=td, wb=2 * 3.4 * arc / tb, wd=3.5 * 3.5 * arc / td, jolt=True)
         seg["t1"] = seg["t0"] + tb + td + 1.25
         self.truth.append({"takeaway": seg["t0"], "top": seg["t0"] + tb, "impact": seg["t0"] + tb + td,
                            "pattern": seg["pattern"], "speed": sp})
@@ -732,7 +775,7 @@ class SyntheticGrip:
         keys_v = [pat["address"], pat["mid_back"], pat["top"], pat["mid_down"], pat["impact"],
                   pat["post"], pat["late"], pat["finish"]]
         lv = _smooth_interp(tau, keys_t, keys_v)
-        if 0 <= tau - ti < 0.03:                      # impact shock felt through the grip
+        if 0 <= tau - ti < 0.03 and seg["jolt"]:      # impact shock felt through the grip
             lv = lv + 0.12 * math.exp(-(tau - ti) / 0.01)
         jolt_a, jolt_g = zero, zero
         if tau < tb:
@@ -741,8 +784,8 @@ class SyntheticGrip:
             ws = seg["wd"] * ((tau - tb) / td) ** 2.5
         else:
             u = tau - ti
-            ws = seg["wd"] * 0.88 * math.exp(-u / 0.11)
-            if u < 0.03:
+            ws = seg["wd"] * 0.88 * math.exp(-u / (0.11 if seg["jolt"] else 0.5))
+            if u < 0.03 and seg["jolt"]:
                 env = 140 * math.exp(-u / 0.004) * math.sin(2 * math.pi * 300 * u + 0.6)
                 jolt_a = np.array([0.3, 1.0, -0.8]) * env
                 jolt_g = np.array([3.0, -2.0, 0.0]) * math.exp(-u / 0.004) * math.sin(2 * math.pi * 300 * u)
@@ -832,8 +875,9 @@ def replay_lines(rec, pad_s=0.45):
         while k * period < pad_s:
             s0, s1 = ts + k * period, te + k * period
             events.append((s1, [f"T,{us(s0)},{us(s1)}", "F," + ",".join(str(int(v)) for v in last_raw)]))
-            for j in range(10):
-                tt = s0 + (j + 1) * (s1 - s0) / 10
+            n_imu = rec["sensor"]["rows"]           # firmware reads the IMU once per row
+            for j in range(n_imu):
+                tt = s0 + (j + 1) * (s1 - s0) / n_imu
                 events.append((tt, [f"T,{us(tt)},{us(tt)}", "I,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f" % (*la, *lg)]))
             k += 1
     events.sort(key=lambda e: e[0])
@@ -901,13 +945,19 @@ class GripApp:
         self.det_override = None
         ap = cfg.get("active_player")
         if mode == "live" and ap and ap in cfg.get("players", {}):
-            self.set_profile(cfg["players"][ap])
+            prof = cfg["players"][ap]
+            if len(prof.get("baseline") or []) == self.N:
+                self.set_profile(prof)
+            else:
+                self.log(f"Player '{ap}' was calibrated for {len(prof.get('baseline') or [])} nodes, but the "
+                         f"grip now has {self.N}. Running uncalibrated; recalibrate this player.")
         if replay_file:
             rec = json.loads(Path(replay_file).read_text())
             self.replay_of = rec["swing_id"]
             self.set_profile(rec["calibration"])
             self.det_override = rec.get("detection_settings")
         self.calib = CalibSession(self)
+        self.manual = ManualRecorder(self)
         self.load_index()
 
     # ------------------------------------------------------------------ profile
@@ -947,6 +997,20 @@ class GripApp:
             else:
                 self.status_lines.append(ev[1])
                 print("ESP32:", ev[1])
+                self.check_cfg_line(ev[1])
+
+    def check_cfg_line(self, text):
+        """Firmware sends '#CFG,rows=9,cols=7,...' at boot; F lines of the wrong length
+        are otherwise dropped silently."""
+        if not text.startswith("CFG,"):
+            return
+        kv = dict(x.split("=", 1) for x in text[4:].split(",") if "=" in x)
+        s = self.cfg["sensor"]
+        fw = (int(kv.get("rows", s["rows"])), int(kv.get("cols", s["cols"])))
+        if fw != (s["rows"], s["cols"]):
+            self.conn_error = f"firmware sends {fw[0]}x{fw[1]}, config expects {s['rows']}x{s['cols']}"
+            self.log("MISMATCH: " + self.conn_error + ". Fix sensor.rows/cols in dashboard_config.json "
+                     "or ROWS/COLS in tactile_stream.ino.")
 
     def snapshot(self, last_s=None):
         with self.lock:
@@ -979,10 +1043,11 @@ class GripApp:
                 S = self.snapshot()
                 self.set_profile(auto_profile(S["raw"][:30].mean(0), self.cfg))
         self.calib.tick()
+        self.manual.tick()
         self.detect()
 
     def detect(self):
-        if self.norm is None:
+        if self.norm is None or self.manual.state != "idle":
             return
         det = self.det()
         S = self.snapshot(last_s=self.cfg["capture"]["pre_impact_s"] + self.cfg["capture"]["post_impact_s"] + 4)
@@ -1021,9 +1086,10 @@ class GripApp:
         print(msg)
 
     # ------------------------------------------------------------------ records
-    def build_record(self, S, res, det):
+    def build_record(self, S, res, det, window=None, trigger=None):
+        """window = (pre_s, post_s) around impact; default the configured capture window."""
         cfg = self.cfg
-        pre, post = cfg["capture"]["pre_impact_s"], cfg["capture"]["post_impact_s"]
+        pre, post = window or (cfg["capture"]["pre_impact_s"], cfg["capture"]["post_impact_s"])
         imp = res["impact"]
         ref_us = int(round(imp * 1e6))
         rel = lambda t: np.round((np.round(np.asarray(t) * 1e6) - ref_us) / 1e6, 6)
@@ -1047,6 +1113,8 @@ class GripApp:
         wall = (self.dev_wall + imp) if self.dev_wall is not None else time.time()
         number = self.next_number()
         player = (self.profile or {}).get("player") or "Unknown"
+        if trigger and trigger.get("mode") == "manual":
+            trigger = dict(trigger, start=float(rel(trigger["start"])), stop=float(rel(trigger["stop"])))
         rec = {
             "format": FORMAT_NAME, "format_version": FORMAT_VERSION,
             "swing_id": f"{datetime.fromtimestamp(wall).strftime('%Y%m%dT%H%M%S')}_{slug(player)}_{number:04d}",
@@ -1055,10 +1123,11 @@ class GripApp:
             "recorded_at": datetime.fromtimestamp(wall).astimezone().isoformat(timespec="milliseconds"),
             "source": self.mode if self.mode != "synthetic" else "synthetic",
             "replay_of": self.replay_of,
+            "trigger": trigger or {"mode": "auto"},
             "timestamps": "device_us" if self.parser.device_time else "host",
             "sensor": {**{k: cfg["sensor"][k] for k in ("rows", "cols", "a0_at_butt", "b0_on_right",
                                                        "top_width_mm", "bottom_width_mm", "length_mm", "adc_max")},
-                       "order": "row-major: index = a*cols + b (A0B0, A0B1 ... A9B6)",
+                       "order": f"row-major: index = a*cols + b (A0B0, A0B1 ... A{cfg['sensor']['rows'] - 1}B{cfg['sensor']['cols'] - 1})",
                        "split_row": cfg["hands"]["split_row"],
                        "lead_nodes": np.where(lead_mask(cfg))[0].tolist()},
             "imu_config": {"accel_range_g": cfg["imu"]["accel_range_g"], "gyro_range_dps": cfg["imu"]["gyro_range_dps"],
@@ -1126,6 +1195,10 @@ class GripApp:
             try:
                 rec = json.loads(p.read_text())
                 if rec.get("format") == FORMAT_NAME:
+                    sz = rec["sensor"]["rows"] * rec["sensor"]["cols"]
+                    if sz != self.N:
+                        print(f"Skipping {p.name}: recorded with {sz} nodes, the grip now has {self.N}")
+                        continue
                     self.index[rec["swing_id"]] = swing_summary(rec, p)
             except Exception as e:
                 print(f"Skipping {p.name}: {e}")
@@ -1188,6 +1261,146 @@ class GripApp:
                     "player": self.profile.get("player"),
                     "handedness": self.profile.get("handedness") or self.cfg["hands"]["handedness"]})
         return out
+
+
+# ===================================================================== record button
+class ManualRecorder:
+    """Record-button capture for swings too slow for automatic detection.
+    States: idle -> countdown -> recording -> idle. Recording stops by itself once the
+    club has turned at least min_rotation_deg (so picking it up doesn't count) and has
+    then been still for stop_still_s; or on Stop; or after max_s."""
+
+    def __init__(self, app):
+        self.app = app
+        self.state = "idle"
+        self.msg = ""
+        self.msg_kind = ""
+        self.t_click = self.t0 = None
+        self.rotation_deg = 0.0
+        self.elapsed = 0.0
+        self.lock = threading.Lock()         # button (web thread) vs auto-stop (processing thread)
+
+    def settings(self):
+        return self.app.cfg["manual"]
+
+    def noise(self):
+        rest = self.app.profile.get("imu_rest") if self.app.profile else None
+        return rest["gyro_noise_rads"] if rest else 0.05
+
+    def toggle(self):
+        with self.lock:
+            if self.state == "idle":
+                self.start()
+            else:
+                self.stop("stopped")
+
+    def start(self):
+        app = self.app
+        if app.calib.state != "closed":
+            self.msg, self.msg_kind = "Finish or close calibration first.", "warn"
+            return
+        if app.latest_time() is None or app.norm is None:
+            self.msg, self.msg_kind = "No data from the grip yet.", "warn"
+            return
+        self.t_click = app.latest_time()
+        self.state, self.msg, self.msg_kind = "countdown", "", ""
+        self.rotation_deg = self.elapsed = 0.0
+        src = app.source
+        if hasattr(src, "gen"):                  # synthetic demo: make a slow swing
+            src.gen.set_scenario("slow")
+
+    def countdown_left(self):
+        now = self.app.latest_time() or self.t_click
+        return max(0.0, self.settings()["countdown_s"] - (now - self.t_click))
+
+    def tick(self):
+        with self.lock:
+            self._tick()
+
+    def _tick(self):
+        if self.state == "countdown":
+            if self.countdown_left() <= 0:
+                self.t0 = self.t_click + self.settings()["countdown_s"]
+                self.state = "recording"
+            return
+        if self.state != "recording":
+            return
+        st = self.settings()
+        S = self.app.snapshot(last_s=(self.app.latest_time() or self.t0) - self.t0 + 0.2)
+        it = S["it"]
+        m = it >= self.t0
+        if m.sum() < 5:
+            return
+        it, g = it[m], S["gyro"][m] - self.app.gyro_bias()
+        rate = 1.0 / max(np.median(np.diff(it)), 1e-4)
+        w = moving_average(np.linalg.norm(g, axis=1), max(1, int(round(st["smoothing_s"] * rate))))
+        self.elapsed = float(it[-1] - self.t0)
+        self.rotation_deg = float(np.degrees(np.sum((w[1:] + w[:-1]) / 2 * np.diff(it))))
+        moving = np.where(w > st["move_gyro_rads"])[0]
+        if self.elapsed >= st["max_s"]:
+            self.stop("time limit")
+        elif (self.rotation_deg >= st["min_rotation_deg"] and moving.size
+              and it[-1] - it[moving[-1]] >= st["stop_still_s"]):
+            self.stop("auto")
+
+    def stop(self, why):
+        app = self.app
+        if self.state == "countdown":
+            self.state, self.msg, self.msg_kind = "idle", "Cancelled.", ""
+            self.restore_scenario()
+            return
+        t0, t1 = self.t0, app.latest_time()
+        self.state = "idle"
+        self.restore_scenario()
+        app.last_consumed = max(app.last_consumed, t1)
+        self.save_window(t0, t1, why)
+
+    def save_window(self, t0, t1, why):
+        """Analyse device-time window t0..t1 as one swing and save it. Returns the record or None."""
+        app = self.app
+        res, S = self.analyze(t0, t1)
+        if not res["valid"]:
+            self.msg, self.msg_kind = f"Not saved: {res['reason']}.", "warn"
+            app.log(f"Recorded motion ignored: {res['reason']}")
+            return None
+        st = self.settings()
+        lo = max(t0, res["takeaway"] - st["keep_before_takeaway_s"])
+        hi = min(t1, (res["finish"] if res["finish"] is not None else t1) + st["keep_after_finish_s"])
+        rec = app.build_record(S, res, res["det"], window=(res["impact"] - lo, hi - res["impact"]),
+                               trigger={"mode": "manual", "stop_reason": why, "start": t0, "stop": t1,
+                                        "settings": {k: v for k, v in st.items() if not k.startswith("_")}})
+        app.store(rec)
+        self.msg, self.msg_kind = (f"Saved swing #{rec['swing_number']}: peak {res['peak_gyro_rads']:.1f} rad/s, "
+                                   f"backswing {res['backswing_s']:.2f} s, downswing {res['downswing_s']:.2f} s."), "ok"
+        return rec
+
+    def analyze(self, t0, t1):
+        app = self.app
+        S = app.snapshot()
+        total = app.norm.totals(S["raw"])[0] if len(S["raw"]) else np.zeros(0)
+        res = analyze_swing(S["it"], S["gyro"], S["accel"], S["ft"], total, app.det(), app.clip,
+                            app.gyro_bias(), None, 0, 0,
+                            manual={"t0": t0, "t1": t1, "noise": self.noise(), "settings": self.settings()})
+        if res["valid"]:
+            app.detected.append(res)
+        return res, S
+
+    def restore_scenario(self):
+        src = self.app.source
+        if hasattr(src, "gen"):
+            src.gen.set_scenario("auto")
+
+    def view(self):
+        """(button label, button class, status text, status class, tick interval disabled)."""
+        if self.state == "countdown":
+            return ("Cancel", "btn btn-rec on", f"Get set… {math.ceil(self.countdown_left()):.0f}",
+                    "rec-status live", False)
+        if self.state == "recording":
+            need = self.settings()["min_rotation_deg"]
+            hint = "swing now" if self.rotation_deg < need else "hold still at the finish to stop"
+            return ("Stop", "btn btn-rec on", f"● Recording {self.elapsed:.1f} s · {hint}",
+                    "rec-status live", False)
+        return ("Record swing (R)", "btn btn-rec", self.msg, f"rec-status {self.msg_kind}", True)
 
 
 # ======================================================================= calibration UI
@@ -1485,7 +1698,7 @@ def synthetic_profile(cfg, seed=7):
                     fr.append(ev[3])
                 elif ev and ev[0] == "I":
                     im.append(ev[3])
-            if len(fr) * (gen.ROW_S * 10 + gen.IMU_S * 10 + gen.GAP_S) >= dur:
+            if len(fr) * (gen.rows * (gen.ROW_S + gen.IMU_S) + gen.GAP_S) >= dur:
                 break
         parts[scen] = (np.array(fr)[len(fr) // 4:], np.array(im)[len(im) // 4:])
     b = calib_baseline(parts["hands_off"][0])
@@ -1736,6 +1949,9 @@ def make_dash(app):
             html.Div(className="side-actions", children=[
                 html.Button("Calibrate", id="btn-calibrate", className="btn btn-accent", n_clicks=0),
                 html.Button("Live view", id="btn-live", className="btn", n_clicks=0)]),
+            html.Button("Record swing (R)", id="btn-record", className="btn btn-rec", n_clicks=0,
+                        title="For slow swings: 3 s countdown, then records until you hold still at the finish"),
+            html.Div(id="rec-status", className="rec-status"),
             dcc.Checklist(id="auto-follow", options=[{"label": "Auto-load new swings", "value": "on"}],
                           value=["on"], className="check"),
             html.Div(className="list-head", children=[html.Span("Swings"), html.Span(id="swing-count")]),
@@ -1772,6 +1988,7 @@ def make_dash(app):
         dcc.Store(id="seen-new", data=app.new_counter), dcc.Store(id="latest-new"), dcc.Store(id="follow-id"),
         dcc.Store(id="pending-delete"),
         dcc.Interval(id="poll", interval=1000), dcc.Interval(id="wiz-tick", interval=250, disabled=True),
+        dcc.Interval(id="rec-tick", interval=200, disabled=True),
         dcc.ConfirmDialog(id="confirm-delete"),
         html.Div(id="js-sink", style=hide),
     ])
@@ -1790,6 +2007,15 @@ def make_dash(app):
         latest = app.latest_id if new != seen else no_update
         return ([html.Span(className=f"light light-{kind}"), html.Span(text)], f"conn conn-{kind}", player,
                 app.version if app.version != ver else no_update, new, latest)
+
+    @dapp.callback(Output("btn-record", "children"), Output("btn-record", "className"),
+                   Output("rec-status", "children"), Output("rec-status", "className"),
+                   Output("rec-tick", "disabled"),
+                   Input("btn-record", "n_clicks"), Input("rec-tick", "n_intervals"))
+    def record(n, _):
+        if ctx.triggered_id == "btn-record" and n:
+            app.manual.toggle()
+        return app.manual.view()
 
     @dapp.callback(Output("swing-list", "children"), Output("swing-count", "children"),
                    Input("list-version", "data"), Input("selected-id", "data"))
@@ -1974,11 +2200,21 @@ def run_verify(cfg, path):
     """Headless: stream a saved swing through parser + detection; compare events."""
     rec = json.loads(Path(path).read_text())
     app = GripApp(cfg, DEFAULT_CONFIG, "replay", swings_dir=HERE / ".verify_tmp", replay_file=path, save=False)
-    for i, (_, ln) in enumerate(replay_lines(rec)):
-        app.on_line(ln, 0.0)
-        if i % 60 == 0:
-            app.process()
-    app.process()
+    trig = rec.get("trigger") or {"mode": "auto"}
+    if trig["mode"] == "manual":                  # Record-button swing: same window, manual analysis
+        app.cfg = dict(app.cfg, manual=dict(app.cfg["manual"], **trig.get("settings", {})))
+        app.manual.state = "recording"            # keeps auto detection out of the way
+        for _, ln in replay_lines(rec):
+            app.on_line(ln, 0.0)
+        app.manual.state = "idle"
+        off = app.snapshot()["it"][0] - rec["imu"]["t"][0]
+        app.manual.save_window(trig["start"] + off, trig["stop"] + off, trig.get("stop_reason", "replay"))
+    else:
+        for i, (_, ln) in enumerate(replay_lines(rec)):
+            app.on_line(ln, 0.0)
+            if i % 60 == 0:
+                app.process()
+        app.process()
     try:
         (HERE / ".verify_tmp").rmdir()
     except OSError:

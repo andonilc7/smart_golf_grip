@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Live trapezoid heatmap for the 10 x 7 tactile golf-grip sensor
+Live trapezoid heatmap for the 9 x 7 tactile golf-grip sensor
 (Seeed Studio XIAO ESP32C3 + 2 muxes + LSM6DSOX IMU).
 
 Upload tactile_stream.ino to the XIAO first, CLOSE the Arduino Serial Monitor,
@@ -24,15 +24,15 @@ import time
 import numpy as np
 
 # ---------------- Sensor layout: edit these to match your build ----------------
-LONG_LEADS = 10       # Mux A leads (A0-A9), running along the length of the grip
+LONG_LEADS = 9        # Mux A leads (A0-A8), running along the length of the grip (A9 is broken, unused)
 WIDE_LEADS = 7        # Mux B leads (B0-B6), running around the grip
 A0_AT_TOP = True      # True if lead A0 is at the wide (butt) end of the grip
 B0_ON_RIGHT = True    # True if lead B0 is on the right edge as you look at the sensor
 # Physical size of the sensor (any unit, only the proportions matter).
 # Measure yours and replace these: top = wide end, bottom = narrow end.
 TOP_WIDTH = 80.0
-BOTTOM_WIDTH = 62.0
-LENGTH = 150.0
+BOTTOM_WIDTH = 63.8   # 9-row sensor: the old 10-row taper, minus the last row
+LENGTH = 135.0
 # -------------------------------------------------------------------------------
 
 BAUD = 460800              # must match tactile_stream.ino

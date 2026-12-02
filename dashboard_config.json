@@ -6,20 +6,20 @@
     "_note": "port: 'auto' uses heatmap.find_port(); or e.g. '/dev/cu.usbmodem1101'. Baud must match tactile_stream.ino."
   },
   "sensor": {
-    "rows": 10,
+    "rows": 9,
     "cols": 7,
     "a0_at_butt": true,
     "b0_on_right": true,
     "top_width_mm": 80.0,
-    "bottom_width_mm": 62.0,
-    "length_mm": 150.0,
+    "bottom_width_mm": 63.8,
+    "length_mm": 135.0,
     "adc_max": 4095,
-    "_note": "rows = Mux A leads along the grip (A0..A9), cols = Mux B leads around it (B0..B6), row-major stream order. a0_at_butt / b0_on_right mean the same as A0_AT_TOP / B0_ON_RIGHT in heatmap.py. Dimensions are heatmap.py's PLACEHOLDER proportions; replace with the measured grip."
+    "_note": "rows = Mux A leads along the grip (A0..A8; lead A9 nearest the club head is broken and no longer scanned), cols = Mux B leads around it (B0..B6), row-major stream order. Must match ROWS/COLS in tactile_stream.ino. a0_at_butt / b0_on_right mean the same as A0_AT_TOP / B0_ON_RIGHT in heatmap.py. Dimensions are heatmap.py's PLACEHOLDER proportions; replace with the measured grip."
   },
   "hands": {
     "handedness": "right",
     "split_row": 5,
-    "_note": "Rows 0..split_row-1 counted from the butt end are the LEAD hand (A0-A4 when a0_at_butt), the rest are the TRAIL hand. The lead hand is the top hand for left-handed golfers too, so handedness only changes the hand labels, mirrors the golfer, and the expected swing direction."
+    "_note": "Rows 0..split_row-1 counted from the butt end are the LEAD hand (A0-A4 when a0_at_butt), the rest (A5-A8) are the TRAIL hand. The lead hand is the top hand for left-handed golfers too, so handedness only changes the hand labels, mirrors the golfer, and the expected swing direction."
   },
   "imu": {
     "accel_range_g": 16,
@@ -34,6 +34,23 @@
     "buffer_s": 12.0,
     "swings_dir": "swings",
     "demo_swings_dir": "swings_demo"
+  },
+  "manual": {
+    "countdown_s": 3.0,
+    "max_s": 12.0,
+    "stop_still_s": 1.0,
+    "move_gyro_rads": 0.8,
+    "min_rotation_deg": 180.0,
+    "start_fraction": 0.12,
+    "still_fraction": 0.06,
+    "smoothing_s": 0.05,
+    "backswing_min_s": 0.15,
+    "backswing_max_s": 8.0,
+    "downswing_max_s": 4.0,
+    "top_max_half_s": 0.3,
+    "keep_before_takeaway_s": 1.0,
+    "keep_after_finish_s": 0.5,
+    "_note": "Record-swing button, for swings too slow for automatic detection (e.g. while tethered by wires). Press Record (or R): countdown_s to get set, then it records until the club has turned at least min_rotation_deg in total and then stayed below move_gyro_rads for stop_still_s, or Stop is pressed, or max_s passes. No speed trigger: the peak is the fastest moment in the recording, and the start / still thresholds are start_fraction / still_fraction x that peak (never below the IMU's rest noise). Timing limits are relaxed for slow swings. The saved file keeps keep_before_takeaway_s before takeaway to keep_after_finish_s after the finish. Automatic detection is paused while recording."
   },
   "detection": {
     "still_gyro_rads": 0.6,
@@ -206,6 +223,85 @@
     "steadiness_full_scale_pct": 25.0,
     "_note": "Card dot: share of the saved window where TOTAL pressure is inside the current phase's band (>= green_min -> green, >= yellow_min -> yellow, else red). Steadiness = 100 - 100 x RMS(total - player's address total) / full_scale, from takeaway to the end of the window; full_scale is a PLACEHOLDER. Basis: mucklow_golfcom reports pros 'change total grip pressure the least from start to finish' compared with the other groups. That is relative, not constant: the same pro profile rises at the top, dips at the start of the downswing and peaks again into impact, so a good swing will not score 100."
   },
-  "active_player": null,
-  "players": {}
+  "active_player": "timbo",
+  "players": {
+    "tiger": {
+      "player": "tiger",
+      "handedness": "right",
+      "calibrated": true,
+      "source": "wizard",
+      "created_at": "2026-12-01T17:50:14.055-05:00",
+      "baseline": [2952.05, 2983.02, 2971.21, 2969.93, 2970.69, 2974.55, 2959.65, 2951.55, 2982.71, 2971.28, 2969.76, 2970.6, 2975.34, 2959.34, 2860.31, 2924.08, 2876.74, 2888.14, 2875.24, 2875.17, 2883.8, 2860.36, 2923.97, 2876.91, 2888.58, 2875.45, 2875.22, 2884.23, 2878.85, 2917.37, 2890.02, 2893.35, 2896.77, 2892.26, 2887.78, 2878.84, 2916.43, 2890.02, 2893.24, 2896.2, 2892.36, 2887.2, 2909.74, 2923.87, 2908.97, 2940.31, 2907.24, 2907.13, 2903.03, 2909.73, 2926.65, 2909.24, 2941.65, 2910.29, 2914.3, 2910.0, 2888.06, 2908.92, 2897.26, 2904.09, 2888.52, 2886.2, 2892.87],
+      "max": [3007.0, 3022.0, 3023.0, 3022.0, 3023.9, 3020.0, 3019.0, 3015.0, 3023.0, 3024.0, 3022.0, 3029.3, 3021.0, 3019.0, 3005.9, 3019.0, 3018.0, 3018.0, 3019.0, 3020.0, 3017.0, 3006.0, 3019.0, 3018.0, 3017.9, 3019.0, 3020.0, 3017.0, 3018.0, 3021.0, 3018.0, 3018.0, 3018.0, 3019.0, 3018.0, 3018.0, 3022.0, 3018.0, 3018.9, 3018.0, 3018.0, 3018.9, 3017.0, 3029.4, 3023.0, 3031.0, 3021.0, 3021.0, 3023.0, 3016.0, 3030.9, 3023.0, 3032.0, 3021.0, 3021.0, 3022.9, 2841.6, 2694.4, 2878.2, 2517.7, 2694.4, 2215.1, 2468.4],
+      "span": [150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0],
+      "total_max_adc": 5779.3,
+      "lead_max_adc": 3425.7,
+      "trail_max_adc": 2364.5,
+      "nodes_responded": 0,
+      "baseline_noise_adc": 3.07,
+      "address": {
+        "total_pct": 56.24,
+        "lead_pct": 49.13,
+        "trail_pct": 66.28,
+        "lead_share": 0.52,
+        "frames": 87
+      },
+      "imu_rest": {
+        "gravity_ms2": [-0.583, 9.335, 2.342],
+        "gyro_bias_rads": [0.0069, 0.0026, 0.0038],
+        "gyro_noise_rads": 0.0305136970383919,
+        "samples": 782
+      },
+      "detection": null,
+      "warmup": null,
+      "procedure": {
+        "baseline_s": 3.0,
+        "max_squeeze_s": 5.0,
+        "address_s": 3.0,
+        "settle_s": 0.5,
+        "warmup_swings": 3,
+        "min_node_span_adc": 150,
+        "max_percentile": 98
+      }
+    },
+    "timbo": {
+      "player": "timbo",
+      "handedness": "right",
+      "calibrated": true,
+      "source": "wizard",
+      "created_at": "2026-12-01T18:09:56.039-05:00",
+      "baseline": [2949.6, 2972.16, 2956.14, 2955.98, 2956.45, 2964.02, 2969.63, 2949.8, 2972.33, 2956.09, 2955.94, 2956.44, 2963.21, 2969.59, 2877.47, 2933.06, 2881.93, 2891.09, 2878.56, 2885.09, 2902.06, 2878.15, 2930.2, 2884.05, 2892.8, 2877.87, 2886.1, 2900.24, 2908.83, 2939.09, 2907.68, 2918.72, 2916.47, 2915.71, 2913.51, 2908.91, 2939.1, 2907.67, 2917.82, 2916.09, 2915.72, 2914.09, 2924.82, 2950.57, 2929.1, 2940.47, 2929.51, 2934.07, 2938.74, 2925.0, 2953.53, 2932.16, 2939.09, 2933.98, 2937.82, 2943.26, 2888.89, 2906.83, 2894.54, 2904.6, 2879.25, 2887.97, 2898.21],
+      "max": [3015.0, 3019.0, 3019.0, 3015.0, 3022.0, 3014.0, 3017.0, 3015.0, 3019.0, 3018.0, 3015.0, 3022.0, 3014.0, 3017.0, 3007.0, 3017.0, 3006.9, 3015.0, 3017.0, 3006.0, 3016.0, 3007.0, 3017.0, 3006.0, 3015.0, 3017.0, 3006.9, 3016.0, 3019.0, 3021.0, 3014.0, 3014.0, 3016.0, 3014.0, 3019.0, 3019.0, 3021.0, 3014.0, 3015.0, 3016.0, 3015.0, 3019.0, 3021.0, 3023.0, 3019.0, 3020.0, 3020.0, 3019.0, 3022.0, 3021.0, 3023.0, 3020.0, 3020.0, 3020.0, 3019.0, 3022.9, 2888.9, 2910.0, 2892.9, 2904.0, 2893.0, 2876.9, 2894.9],
+      "span": [150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0],
+      "total_max_adc": 4944.4,
+      "lead_max_adc": 3089.9,
+      "trail_max_adc": 1871.5,
+      "nodes_responded": 0,
+      "baseline_noise_adc": 4.53,
+      "address": {
+        "total_pct": 30.46,
+        "lead_pct": 32.9,
+        "trail_pct": 26.14,
+        "lead_share": 0.68,
+        "frames": 87
+      },
+      "imu_rest": {
+        "gravity_ms2": [-0.113, 9.456, 1.822],
+        "gyro_bias_rads": [0.0073, -0.0194, 0.0075],
+        "gyro_noise_rads": 0.15222943628846308,
+        "samples": 781
+      },
+      "detection": null,
+      "warmup": null,
+      "procedure": {
+        "baseline_s": 3.0,
+        "max_squeeze_s": 5.0,
+        "address_s": 3.0,
+        "settle_s": 0.5,
+        "warmup_swings": 3,
+        "min_node_span_adc": 150,
+        "max_percentile": 98
+      }
+    }
+  }
 }

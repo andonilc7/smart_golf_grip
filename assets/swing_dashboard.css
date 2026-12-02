@@ -182,3 +182,12 @@ button { font-family: inherit; }
 
 /* Plotly unified hover on dark */
 .js-plotly-plot .hoverlayer .legend text { fill: var(--text) !important; }
+
+/* Record-button capture (slow swings) */
+.btn-rec { width: 100%; }
+.btn-rec.on { background: rgba(220, 60, 61, 0.22); border-color: var(--crit); color: #fff; }
+.rec-status { font-size: 12px; color: var(--text-2); min-height: 0; line-height: 1.35; }
+.rec-status:empty { display: none; }
+.rec-status.live { color: #ff8a8b; font-weight: 600; }
+.rec-status.ok { color: var(--good); }
+.rec-status.warn { color: var(--warn); }

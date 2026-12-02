@@ -3,8 +3,8 @@
 // Wiring: see README.md. Muxes must be 3.3 V-compatible 74HC4067s.
 // Sends, for every scan (one "frame"):
 //   T,<start_us>,<end_us>        capture time of the NEXT line, micros() since boot
-//   F,<70 raw readings>          order: A0B0, A0B1 ... A0B6, A1B0 ... A9B6
-// then one IMU sample per row (10 per frame), each preceded by its own T line:
+//   F,<63 raw readings>          order: A0B0, A0B1 ... A0B6, A1B0 ... A8B6
+// then one IMU sample per row (9 per frame), each preceded by its own T line:
 //   T,<start_us>,<end_us>
 //   I,ax,ay,az,gx,gy,gz          accel m/s^2 (+-16 g), gyro rad/s (+-2000 dps)
 // Lines starting with # are status messages. F and I lines are unchanged from the
@@ -31,7 +31,9 @@ const size_t COL_SELECT_BITS = sizeof(colSel) / sizeof(colSel[0]);
 // Mux B SIG -> 4.7k resistor -> D1; D1 -> 10k resistor -> GND.
 // Both mux EN pins connect to GND. Leave D0/GPIO2 unused.
 const uint8_t COL_SIG = D1;               // GPIO3 / ADC1_CH3
-const int ROWS = 10, COLS = 7;     // 10 leads along the grip (Mux A), 7 around it (Mux B)
+// Sensor lead A9 (Mux A C9, nearest the club head) is broken and no longer scanned;
+// the grip is now 9 rows. Mux A S3 is still needed: row A8 is channel 8 (S3 HIGH).
+const int ROWS = 9, COLS = 7;      // 9 leads along the grip (Mux A), 7 around it (Mux B)
 const long BAUD = 460800;                 // must match heatmap.py
 
 int vals[ROWS][COLS];
@@ -85,13 +87,13 @@ void setup() {
     imu.setAccelDataRate(LSM6DS_RATE_833_HZ);
     imu.setGyroDataRate(LSM6DS_RATE_833_HZ);
   }
-  Serial.println("#XIAO ESP32C3: 10x7 tactile stream, 12-bit ADC, USB serial");
+  Serial.println("#XIAO ESP32C3: 9x7 tactile stream, 12-bit ADC, USB serial");
   Serial.println(imuOK ? "#IMU found" : "#IMU NOT found - check the IMU wires");
-  Serial.println("#CFG,rows=10,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=10,ts=us");
+  Serial.println("#CFG,rows=9,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=9,ts=us");
 }
 
 void loop() {
-  // Scan all 70 points, sampling the IMU once after each row
+  // Scan all 63 points, sampling the IMU once after each row
   imuCount = 0;
   const uint32_t scanStart = micros();
   for (int a = 0; a < ROWS; a++) {

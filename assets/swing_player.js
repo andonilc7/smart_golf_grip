@@ -656,6 +656,9 @@
       else if (e.key === 'n') { S.numbers = !S.numbers; S.dirty = true; syncButtons(); }
       else if (e.key === '+' || e.key === '=') setSens(S.sens * 0.7);
       else if (e.key === '-' || e.key === '_') setSens(S.sens / 0.7);
+      else if ((e.key === 'r' || e.key === 'R') && !e.repeat) {   // Record swing / Stop
+        const b = document.getElementById('btn-record'); if (b) b.click();
+      }
     });
     window.addEventListener('resize', () => { S.dirty = true; if (S.d) drawTicks(); });
     if (S.pending !== undefined) P.load(S.pending);
