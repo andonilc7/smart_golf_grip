@@ -84,7 +84,7 @@
       <h3>XIAO ESP32C3 pin map</h3>
       <svg viewBox="0 0 336 254" role="img" aria-labelledby="grip-xiao-title grip-xiao-desc">
         <title id="grip-xiao-title">XIAO ESP32C3 from the component side, with USB-C at the top</title>
-        <desc id="grip-xiao-desc">D1 reads the resistor junction and replaces ESP32 GPIO 34. Mux A S0, S1, S2, S3 go to D2, D3, D6, D7, replacing GPIO 18, 19, 21, 22. Mux B S0, S1, S2 go to D8, D9, D10, replacing GPIO 23, 25, 26. IMU SDA and SCL go to D4 and D5, replacing GPIO 33 and 32. 3V3 feeds the 3V3 group, and GND goes to GND A. D0 and 5V are open.</desc>
+        <desc id="grip-xiao-desc">D1 reads the resistor junction and replaces ESP32 GPIO 34. Mux A S0, S1, S2, S3 go to D2, D3, D6, D7, replacing GPIO 18, 19, 21, 22. Mux B S0, S1, S2 go to D8, D9, D10, replacing GPIO 23, 25, 26. IMU SDA goes to D0 and SCL to D5, replacing GPIO 33 and 32; D4 is faulty on this board and left open. 3V3 feeds the 3V3 group, and GND goes to GND A. 5V is open.</desc>
 
         <rect class="face" x="109" y="31" width="118" height="217" rx="8"/>
         <rect class="chip" x="146" y="22" width="44" height="25" rx="4"/>
@@ -95,7 +95,7 @@
         <text class="part" x="168" y="141" text-anchor="middle">C3</text>
 
         <path class="trace change" d="M92 89H109"/>
-        <path class="trace move" d="M92 117H109 M92 145H109 M92 173H109 M92 201H109 M92 229H109 M227 145H244 M227 173H244 M227 201H244 M227 229H244"/>
+        <path class="trace move" d="M92 61H109 M92 117H109 M92 145H109 M92 201H109 M92 229H109 M227 145H244 M227 173H244 M227 201H244 M227 229H244"/>
         <path class="trace power" d="M227 89H244 M227 117H244"/>
 
         <g class="port">
@@ -119,11 +119,11 @@
         </g>
 
         <g text-anchor="end">
-          <text class="dim" x="87" y="65">Open</text>
+          <text x="87" y="58">IMU SDA</text><text class="dim" x="87" y="71">was GPIO 33</text>
           <text x="87" y="86">ADC junction</text><text class="dim" x="87" y="99">was GPIO 34</text>
           <text x="87" y="114">Mux A S0</text><text class="dim" x="87" y="127">was GPIO 18</text>
           <text x="87" y="142">Mux A S1</text><text class="dim" x="87" y="155">was GPIO 19</text>
-          <text x="87" y="170">IMU SDA</text><text class="dim" x="87" y="183">was GPIO 33</text>
+          <text class="dim" x="87" y="170">Unused</text><text class="dim" x="87" y="183">faulty pin</text>
           <text x="87" y="198">IMU SCL</text><text class="dim" x="87" y="211">was GPIO 32</text>
           <text x="87" y="226">Mux A S2</text><text class="dim" x="87" y="239">was GPIO 21</text>
         </g>
@@ -264,7 +264,7 @@
       <h3>Power, mux enables, and IMU</h3>
       <svg viewBox="0 0 336 241" role="img" aria-labelledby="grip-power-title grip-power-desc">
         <title id="grip-power-title">Power and ground fan-out to both muxes and the IMU</title>
-        <desc id="grip-power-desc">The 3V3 group feeds both mux VCC pins and IMU VIN. GND A feeds Mux A GND and EN and IMU GND. GND B feeds Mux B GND, EN, and S3. Mux A SIG/COM goes to 3V3, replacing original ESP32 GPIO 13. Mux B S3 was on GPIO 27. IMU SDA and SCL connect to D4 and D5.</desc>
+        <desc id="grip-power-desc">The 3V3 group feeds both mux VCC pins and IMU VIN. GND A feeds Mux A GND and EN and IMU GND. GND B feeds Mux B GND, EN, and S3. Mux A SIG/COM goes to 3V3, replacing original ESP32 GPIO 13. Mux B S3 was on GPIO 27. IMU SDA and SCL connect to D0 and D5.</desc>
 
         <text class="part" x="7" y="18">3V3 group</text>
         <path class="trace power" d="M21 26V210 M21 63H76 M21 132H76 M21 210H76 M260 63H273 M260 132H273 M260 210H273"/>
@@ -300,7 +300,7 @@
         <text class="part" x="168" y="196" text-anchor="middle">Adafruit LSM6DSOX</text>
         <text x="87" y="214">VIN</text><text x="249" y="214" text-anchor="end">GND</text>
         <text class="part" x="278" y="214">GND A</text>
-        <text x="168" y="229" text-anchor="middle" style="white-space: pre">SDA → D4     SCL → D5</text>
+        <text x="168" y="229" text-anchor="middle" style="white-space: pre">SDA → D0     SCL → D5</text>
       </svg>
       <figcaption>Reuse the LSM6DSOX IMU. Give each listed wire its own hole in <strong>GND A</strong> or <strong>GND B</strong>.</figcaption>
     </figure>

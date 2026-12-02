@@ -9,6 +9,9 @@
 //   I,ax,ay,az,gx,gy,gz          accel m/s^2 (+-16 g), gyro rad/s (+-2000 dps)
 // Lines starting with # are status messages. F and I lines are unchanged from the
 // original format, so heatmap.py (which ignores T lines) keeps working.
+// Every 5 s the firmware also sends "#IMU,ok" or "#IMU,missing", because the boot
+// messages are easy to miss. A missing IMU is retried every 2 s, so a loose wire can
+// be fixed without pressing RESET.
 // micros() wraps every ~71.6 min; readers must unwrap it.
 
 #include <Arduino.h>
@@ -29,7 +32,9 @@ const size_t ROW_SELECT_BITS = sizeof(rowSel) / sizeof(rowSel[0]);
 const size_t COL_SELECT_BITS = sizeof(colSel) / sizeof(colSel[0]);
 // Mux A SIG connects directly to 3V3. Mux B S3 connects directly to GND.
 // Mux B SIG -> 4.7k resistor -> D1; D1 -> 10k resistor -> GND.
-// Both mux EN pins connect to GND. Leave D0/GPIO2 unused.
+// Both mux EN pins connect to GND. D4/GPIO6 is unused: on this board its header joint
+// is faulty, so IMU SDA moved to D0/GPIO2 (a strapping pin, but the IMU's pull-up holds
+// it HIGH at reset, which is the state it needs).
 const uint8_t COL_SIG = D1;               // GPIO3 / ADC1_CH3
 // Sensor lead A9 (Mux A C9, nearest the club head) is broken and no longer scanned;
 // the grip is now 9 rows. Mux A S3 is still needed: row A8 is channel 8 (S3 HIGH).
@@ -39,6 +44,7 @@ const long BAUD = 460800;                 // must match heatmap.py
 int vals[ROWS][COLS];
 Adafruit_LSM6DSOX imu;
 bool imuOK = false;
+unsigned long lastImuTry = 0, lastStatus = 0;
 
 // One IMU sample is read after each row, then all are printed after the frame.
 struct ImuSample { uint32_t t0, t1; float ax, ay, az, gx, gy, gz; };
@@ -54,6 +60,26 @@ void readImu() {
   s.ax = accel.acceleration.x; s.ay = accel.acceleration.y; s.az = accel.acceleration.z;
   s.gx = gyro.gyro.x;          s.gy = gyro.gyro.y;          s.gz = gyro.gyro.z;
   imuCount++;
+}
+
+// Find and configure the IMU. Returns false if it doesn't answer at 0x6A or 0x6B.
+bool initImu() {
+  if (!(imu.begin_I2C(0x6A, &Wire) || imu.begin_I2C(0x6B, &Wire))) return false;
+  // Library defaults are +-4 g / 104 Hz, which clip during a swing.
+  imu.setAccelRange(LSM6DS_ACCEL_RANGE_16_G);
+  imu.setGyroRange(LSM6DS_GYRO_RANGE_2000_DPS);
+  imu.setAccelDataRate(LSM6DS_RATE_833_HZ);
+  imu.setGyroDataRate(LSM6DS_RATE_833_HZ);
+  // The first sample after changing the settings is stale (e.g. |a| = 70 m/s^2 at
+  // rest); wait for fresh data and throw one read away.
+  delay(10);
+  sensors_event_t a, g, t;
+  imu.getEvent(&a, &g, &t);
+  return true;
+}
+
+void printImuStatus() {
+  Serial.println(imuOK ? "#IMU,ok" : "#IMU,missing - check SDA (D0), SCL (D5), VIN, GND");
 }
 
 void setMux(const uint8_t *pins, size_t count, int ch) {
@@ -77,22 +103,28 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(COL_SIG, ADC_11db);
 
-  Wire.begin(D4, D5);                     // IMU: GPIO6 SDA, GPIO7 SCL
+  Wire.begin(D0, D5);                     // IMU: SDA on D0/GPIO2, SCL on D5/GPIO7
   Wire.setClock(400000);
-  imuOK = imu.begin_I2C(0x6A, &Wire) || imu.begin_I2C(0x6B, &Wire);
-  if (imuOK) {
-    // Library defaults are +-4 g / 104 Hz, which clip during a swing.
-    imu.setAccelRange(LSM6DS_ACCEL_RANGE_16_G);
-    imu.setGyroRange(LSM6DS_GYRO_RANGE_2000_DPS);
-    imu.setAccelDataRate(LSM6DS_RATE_833_HZ);
-    imu.setGyroDataRate(LSM6DS_RATE_833_HZ);
-  }
+  imuOK = initImu();
+  lastImuTry = lastStatus = millis();
   Serial.println("#XIAO ESP32C3: 9x7 tactile stream, 12-bit ADC, USB serial");
-  Serial.println(imuOK ? "#IMU found" : "#IMU NOT found - check the IMU wires");
+  Serial.println(imuOK ? "#IMU found" : "#IMU NOT found - check SDA (D0), SCL (D5), VIN, GND");
   Serial.println("#CFG,rows=9,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=9,ts=us");
 }
 
 void loop() {
+  // Between frames: retry a missing IMU every 2 s, report its state every 5 s.
+  const unsigned long now = millis();
+  if (!imuOK && now - lastImuTry >= 2000) {
+    lastImuTry = now;
+    imuOK = initImu();
+    if (imuOK) Serial.println("#IMU found");
+  }
+  if (now - lastStatus >= 5000) {
+    lastStatus = now;
+    printImuStatus();
+  }
+
   // Scan all 63 points, sampling the IMU once after each row
   imuCount = 0;
   const uint32_t scanStart = micros();

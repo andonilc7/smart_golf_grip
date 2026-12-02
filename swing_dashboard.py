@@ -36,6 +36,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = HERE / "dashboard_config.json"
+NO_IMU_HINT = "check IMU SDA (D0), SCL (D5), VIN and GND, or look for #IMU lines in the serial output"
 FORMAT_NAME = "smart-golf-grip-swing"
 FORMAT_VERSION = 1
 PHASES = ["address", "backswing", "top", "downswing", "impact", "follow_through"]
@@ -394,7 +395,8 @@ def analyze_swing(it, gyro, accel, fr_t, total_pct, det, clip, bias, t_first, pr
     m = (it >= lo) & (it <= hi)
     it, gyro, accel = it[m], gyro[m], accel[m]
     if len(it) < 30:
-        return {"valid": False, "reason": "not enough IMU samples"}
+        return {"valid": False, "reason": f"only {len(it)} IMU samples in the window (need 30); "
+                                          "is the IMU sending data? " + NO_IMU_HINT}
     dt = np.diff(it)
     rate = 1.0 / max(np.median(dt), 1e-4)
     g = gyro - np.asarray(bias)
@@ -927,6 +929,8 @@ class GripApp:
         self.connected = mode != "live"
         self.conn_error = None
         self.last_rx_host = 0.0
+        self.last_imu_host = 0.0             # host time of the last I line
+        self.imu_reported = None             # firmware's own IMU status: "ok" / "missing"
         self.dev_wall = None
         self.clip = clip_limits(cfg)
         self.swings_dir = Path(swings_dir)
@@ -994,10 +998,29 @@ class GripApp:
                     self.dev_wall = time.time() - ev[2]
             elif ev[0] == "I":
                 self.imu.append((ev[1], ev[2], *ev[3]))
+                self.last_imu_host = self.last_rx_host
             else:
-                self.status_lines.append(ev[1])
-                print("ESP32:", ev[1])
-                self.check_cfg_line(ev[1])
+                self.on_status(ev[1])
+
+    def on_status(self, text):
+        """Firmware '#' lines. '#IMU,ok' / '#IMU,missing' repeat every 5 s, so only a
+        change is printed."""
+        self.status_lines.append(text)
+        if text.startswith(("IMU,", "IMU found", "IMU NOT")):
+            state = "ok" if text.startswith(("IMU,ok", "IMU found")) else "missing"
+            if state != self.imu_reported:
+                self.imu_reported = state
+                print("ESP32:", text)
+                if state == "missing":
+                    self.log("The grip reports NO IMU: swings can't be detected or recorded. " + NO_IMU_HINT)
+            return
+        print("ESP32:", text)
+        self.check_cfg_line(text)
+
+    def imu_missing(self):
+        """True when pressure frames arrive but IMU samples don't."""
+        now = time.time()
+        return now - self.last_rx_host < 1.5 and now - self.last_imu_host > 1.5
 
     def check_cfg_line(self, text):
         """Firmware sends '#CFG,rows=9,cols=7,...' at boot; F lines of the wrong length
@@ -1240,6 +1263,8 @@ class GripApp:
             return "replay", "Replay · " + (self.replay_of or "file")
         fresh = time.time() - self.last_rx_host < 1.5
         if self.connected and fresh:
+            if self.imu_missing():
+                return "warn", "Live · no IMU data"
             return "live", "Live"
         return "down", "Disconnected" + (f" · {self.conn_error}" if self.conn_error else "")
 
@@ -1301,6 +1326,9 @@ class ManualRecorder:
             return
         if app.latest_time() is None or app.norm is None:
             self.msg, self.msg_kind = "No data from the grip yet.", "warn"
+            return
+        if app.mode == "live" and app.imu_missing():
+            self.msg, self.msg_kind = "No IMU data from the grip, so a swing can't be recorded: " + NO_IMU_HINT + ".", "warn"
             return
         self.t_click = app.latest_time()
         self.state, self.msg, self.msg_kind = "countdown", "", ""

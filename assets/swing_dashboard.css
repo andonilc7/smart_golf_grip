@@ -33,6 +33,7 @@ button { font-family: inherit; }
 .light-live { background: var(--good); box-shadow: 0 0 10px var(--good); animation: pulse 1.6s infinite; }
 .light-down { background: var(--crit); }
 .light-replay { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.light-warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 .player-label { font-size: 13px; color: var(--text); }
 .side-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

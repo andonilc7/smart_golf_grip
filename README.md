@@ -19,7 +19,8 @@ The new wiring needs **10 GPIO**:
 
 - Mux A's SIG was always driven HIGH; connect it directly to **3V3** instead.
 - Mux B only uses channels 0–6; hold its **S3 at GND** and control only S0–S2.
-- D0 stays unused. D1 reads the sensor; seven GPIO select mux channels; two run I²C.
+- D1 reads the sensor; seven GPIO select mux channels; two run I²C (SDA on D0, SCL on D5).
+- D4 is unused: on this build its header joint is faulty, so IMU SDA moved to D0.
 
 The board labels and GPIO mapping below follow
 [Seeed's XIAO ESP32C3 pinout](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
@@ -83,11 +84,11 @@ use the labels on each mux breakout rather than assuming a matching pin order.
 ```text
                           USB-C
                     ┌───────────────┐
- unused       D0/2  │               │ 5V       unused
+ IMU SDA      D0/2  │               │ 5V       unused
  sensor ADC   D1/3  │     XIAO      │ GND      ground rail
  Mux A S0     D2/4  │   ESP32C3     │ 3V3      3.3 V rail
  Mux A S1     D3/5  │               │ D10/10   Mux B S2
- IMU SDA      D4/6  │               │ D9/9     Mux B S1
+ unused       D4/6  │               │ D9/9     Mux B S1
  IMU SCL      D5/7  │               │ D8/8     Mux B S0
  Mux A S2     D6/21 │               │ D7/20    Mux A S3
                     └───────────────┘
@@ -111,7 +112,7 @@ use the labels on each mux breakout rather than assuming a matching pin order.
 | Mux B S2 | 26 | D10 | 10 |
 | Mux B S3 | 27 | **GND rail** | — |
 | Mux B SIG / COM | 34 | **4.7 kΩ resistor → D1**, as below | 3 |
-| IMU SDA | 33 | D4 | 6 |
+| IMU SDA | 33 | **D0** (D4 is faulty on this board) | 2 |
 | IMU SCL | 32 | D5 | 7 |
 
 Keep the two mux select buses separate. Do not connect their S0–S2 pins together:
@@ -131,7 +132,7 @@ the firmware selects the row and column independently.
 | Unused mux channels | Leave unconnected |
 | Adafruit LSM6DSOX VIN | 3V3 rail |
 | LSM6DSOX GND | GND rail |
-| LSM6DSOX SDA / SCL | XIAO D4 / D5 |
+| LSM6DSOX SDA / SCL | XIAO D0 / D5 |
 
 Channel labels may read `C0`, `CH0`, or `I0`. “Sensor A0” means a sensor lead,
 not the XIAO's analog A0 pin. The mux enable and select behavior is documented in
@@ -181,7 +182,8 @@ D8/GPIO8 and D9/GPIO9 are boot strapping pins. Connect them only to the mux
 select inputs shown; do not add pull-downs or other loads. Release the BOOT
 button during normal operation. If attached hardware prevents startup,
 disconnect those two select wires and check the mux power and connections.
-D0/GPIO2 is another strapping pin and is deliberately unused. See
+D0/GPIO2 is another strapping pin. It now carries IMU SDA because D4 is faulty on
+this board; the IMU breakout's pull-up holds it HIGH at reset, which is safe. See
 [Seeed's strapping pin notes](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/#strapping-pins).
 
 ## Upload the firmware
@@ -250,7 +252,7 @@ force or physical pressure.
 4. If row A8 fails, check Mux A S3 → D7 (A8 is the only row that sets S3 HIGH). If columns fail, check Mux B
    S3 → GND and the order S0 → D8, S1 → D9, S2 → D10.
 5. Tilt the IMU and look for changing acceleration values. An IMU warning
-   calls for checking VIN, GND, SDA/D4, SCL/D5, and its I²C mode.
+   calls for checking VIN, GND, SDA/D0, SCL/D5, and its I²C mode.
 6. If the map is mirrored or upside down, change `B0_ON_RIGHT` or `A0_AT_TOP`
    in `heatmap.py` to match the physical lead orientation.
 
@@ -282,6 +284,10 @@ I,ax,ay,az,gx,gy,gz              }   accel m/s^2 (±16 g), gyro rad/s (±2000 dp
 - Status lines start with `#`. At boot the firmware sends
   `#CFG,rows=9,cols=7,accel_g=16,gyro_dps=2000,odr_hz=833,imu_per_frame=9,ts=us`.
   The dashboard checks rows/cols against `dashboard_config.json` and warns on a mismatch.
+- Every 5 s the firmware also sends `#IMU,ok` or `#IMU,missing - ...`. A missing IMU is
+  retried every 2 s, so fixing a loose wire doesn't need a RESET. The dashboard's status
+  light turns amber ("Live · no IMU data") when pressure frames arrive without IMU samples,
+  and the Record button refuses to start until IMU data comes back.
 - The IMU runs at 833 Hz (accel and gyro). The firmware scans continuously
   (the old `delay(10)` is gone). The LSM6DSOX's true full scale is about
   156.9 m/s² (16 g) and 40.0 rad/s (2294 °/s). A full-speed swing can still
